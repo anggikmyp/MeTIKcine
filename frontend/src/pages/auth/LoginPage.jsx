@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import logoMetikcine from '../../assets/LOGOMETIKCINE.png';
 
 export default function LoginPage() {
   const [email, setEmail] = useState('');
@@ -46,55 +47,13 @@ export default function LoginPage() {
       />
 
       <div className="relative z-10 w-full max-w-[540px] flex flex-col items-center">
-        {/* Logo MeTIKcine + Politeknik Negeri Jakarta */}
+        {/* Logo MeTIKcine Asli dari Assets */}
         <div className="flex flex-col items-center mb-10 select-none">
-          <div className="flex items-center gap-2.5">
-            {/* Ikon Kapsul & Tanda Plus */}
-            <svg
-              width="74"
-              height="64"
-              viewBox="0 0 84 72"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              className="shrink-0"
-            >
-              {/* Kapsul miring */}
-              <g transform="rotate(-38 38 36)">
-                <rect
-                  x="10"
-                  y="21"
-                  width="58"
-                  height="28"
-                  rx="14"
-                  stroke="#1D63DC"
-                  strokeWidth="6"
-                  fill="white"
-                />
-                <path
-                  d="M13 35C13 28.9249 17.9249 24 24 24H39V46H24C17.9249 46 13 41.0751 13 35Z"
-                  fill="#1D63DC"
-                />
-              </g>
-              {/* Titik gelembung kecil di atas */}
-              <circle cx="39" cy="11" r="2.5" stroke="#1D63DC" strokeWidth="2" />
-              {/* Tanda Plus medis di kanan bawah */}
-              <path
-                d="M54 34H62V42H70V50H62V58H54V50H46V42H54V34Z"
-                fill="#1D63DC"
-                stroke="white"
-                strokeWidth="2"
-                strokeLinejoin="round"
-              />
-            </svg>
-
-            <span className="text-[30px] sm:text-[34px] font-black tracking-wide text-[#1D63DC] leading-none">
-              METIKCINE
-            </span>
-          </div>
-
-          <p className="mt-1.5 text-[14px] sm:text-[15px] font-medium text-[#1D63DC]">
-            Politeknik Negeri Jakarta
-          </p>
+          <img
+            src={logoMetikcine}
+            alt="MeTIKcine Politeknik Negeri Jakarta"
+            className="h-24 sm:h-28 w-auto object-contain"
+          />
         </div>
 
         {/* Pesan Error */}
@@ -150,7 +109,6 @@ export default function LoginPage() {
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 focus:outline-none"
               >
                 {showPassword ? (
-                  /* Ikon Mata Terbuka */
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     className="h-5 w-5"
@@ -171,7 +129,6 @@ export default function LoginPage() {
                     />
                   </svg>
                 ) : (
-                  /* Ikon Mata Dicoret (sesuai default Figma) */
                   <svg
                     xmlns="http://www.w3.org/2000/svg"
                     className="h-5 w-5"
