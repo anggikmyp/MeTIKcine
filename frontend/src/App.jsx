@@ -1,27 +1,56 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import ProtectedRoute from './routes/ProtectedRoute';
+import MainLayout from './layouts/MainLayout';
+
+// Auth Pages
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
+
+// Mahasiswa Pages
+import StudentDashboard from './pages/mahasiswa/StudentDashboard';
+import MedicinesPage from './pages/mahasiswa/MedicinesPage';
+import TransactionsPage from './pages/mahasiswa/TransactionsPage';
+import DonationsPage from './pages/mahasiswa/DonationsPage';
+
+// Admin Pages
+import AdminDashboard from './pages/admin/AdminDashboard';
+import AdminMedicinesPage from './pages/admin/AdminMedicinesPage';
+import AdminTransactionsPage from './pages/admin/AdminTransactionsPage';
+import AdminDonationsPage from './pages/admin/AdminDonationsPage';
+import AdminUsersPage from './pages/admin/AdminUsersPage';
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
         <Routes>
+          {/* Rute Publik */}
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
 
-          {/* Rute Mahasiswa (sementara placeholder) */}
+          {/* Rute Mahasiswa */}
           <Route element={<ProtectedRoute allowedRoles={['mahasiswa']} />}>
-            <Route path="/dashboard" element={<div className="p-8 font-bold">Dashboard Mahasiswa (Segera Hadir)</div>} />
+            <Route element={<MainLayout />}>
+              <Route path="/dashboard" element={<StudentDashboard />} />
+              <Route path="/medicines" element={<MedicinesPage />} />
+              <Route path="/transactions" element={<TransactionsPage />} />
+              <Route path="/donations" element={<DonationsPage />} />
+            </Route>
           </Route>
 
-          {/* Rute Admin (sementara placeholder) */}
+          {/* Rute Admin */}
           <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
-            <Route path="/admin" element={<div className="p-8 font-bold">Dashboard Admin (Segera Hadir)</div>} />
+            <Route element={<MainLayout />}>
+              <Route path="/admin" element={<AdminDashboard />} />
+              <Route path="/admin/medicines" element={<AdminMedicinesPage />} />
+              <Route path="/admin/transactions" element={<AdminTransactionsPage />} />
+              <Route path="/admin/donations" element={<AdminDonationsPage />} />
+              <Route path="/admin/users" element={<AdminUsersPage />} />
+            </Route>
           </Route>
 
+          {/* Fallback */}
           <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
       </BrowserRouter>
