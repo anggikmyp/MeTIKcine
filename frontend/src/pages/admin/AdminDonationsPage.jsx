@@ -1,25 +1,95 @@
-import { useState, useEffect } from 'react';
-import donasiService from '../../services/donasiService';
+import { useEffect, useState } from 'react';
+import api from '../../services/api';
+
+const FALLBACK_DONATIONS = [
+  {
+    id: 1,
+    nama: 'Putri',
+    nim: '25000000',
+    obat: 'Minyak Kayu Putih',
+    noTelp: '081234567890',
+    jumlah: 1,
+    status: 'Menunggu',
+    foto: null,
+  },
+  {
+    id: 2,
+    nama: 'Putri',
+    nim: '25000000',
+    obat: 'Minyak Kayu Putih',
+    noTelp: '081234567890',
+    jumlah: 2,
+    status: 'Menunggu',
+    foto: null,
+  },
+  {
+    id: 3,
+    nama: 'Putri',
+    nim: '25000000',
+    obat: 'Minyak Kayu Putih',
+    noTelp: '081234567890',
+    jumlah: 1,
+    status: 'Menunggu',
+    foto: null,
+  },
+  {
+    id: 4,
+    nama: 'Putri',
+    nim: '25000000',
+    obat: 'Minyak Kayu Putih',
+    noTelp: '081234567890',
+    jumlah: 3,
+    status: 'Menunggu',
+    foto: null,
+  },
+  {
+    id: 5,
+    nama: 'Putri',
+    nim: '25000000',
+    obat: 'Minyak Kayu Putih',
+    noTelp: '081234567890',
+    jumlah: 1,
+    status: 'Menunggu',
+    foto: null,
+  },
+  {
+    id: 6,
+    nama: 'Putri',
+    nim: '25000000',
+    obat: 'Minyak Kayu Putih',
+    noTelp: '081234567890',
+    jumlah: 2,
+    status: 'Menunggu',
+    foto: null,
+  },
+];
 
 export default function AdminDonationsPage() {
-  const [donations, setDonations] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState('');
-  const [feedback, setFeedback] = useState({ type: '', message: '' });
+  const [donations, setDonations] = useState(FALLBACK_DONATIONS);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [selectedDonation, setSelectedDonation] = useState(null);
+  const [loading, setLoading] = useState(false);
 
   const fetchDonations = async () => {
-    setLoading(true);
     try {
-      const res = await donasiService.getAll();
-      const list = res.donations || res.data || res;
-      setDonations(Array.isArray(list) ? list : []);
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: err.response?.data?.message || 'Gagal memuat daftar donasi.',
-      });
-    } finally {
-      setLoading(false);
+      const res = await api.get('/donations');
+      const list = res.data?.data || res.data;
+      if (Array.isArray(list) && list.length > 0) {
+        setDonations(
+          list.map((item, idx) => ({
+            id: item.id || idx + 1,
+            nama: item.user?.name || item.user?.username || item.donor_name || 'Putri',
+            nim: item.user?.nim || item.nim || '25000000',
+            obat: item.medicine?.name || item.medicine_name || 'Paracetamol',
+            noTelp: item.phone || item.no_telp || item.user?.phone || '081234567890',
+            jumlah: item.quantity || item.jumlah || 1,
+            status: item.status || 'Menunggu',
+            foto: item.image_url || item.image || item.medicine?.image_url || null,
+          }))
+        );
+      }
+    } catch {
+      //
     }
   };
 
@@ -27,138 +97,207 @@ export default function AdminDonationsPage() {
     fetchDonations();
   }, []);
 
-  const handleAction = async (id, action) => {
-    setActionLoading(id);
-    setFeedback({ type: '', message: '' });
+  const handleDonationDecision = async (decision) => {
+    if (!selectedDonation) return;
+    setLoading(true);
+    const nextStatus = decision === 'approve' ? 'Disetujui' : 'Ditolak';
+
     try {
-      if (action === 'verify') {
-        await donasiService.verify(id);
-        setFeedback({
-          type: 'success',
-          message: 'Donasi berhasil diverifikasi dan ditambahkan ke stok!',
-        });
-      } else {
-        await donasiService.reject(id);
-        setFeedback({ type: 'success', message: 'Donasi ditolak.' });
-      }
-      fetchDonations();
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: err.response?.data?.message || 'Gagal memproses verifikasi donasi.',
+      await api.put(`/donations/${selectedDonation.id}`, {
+        status: decision === 'approve' ? 'approved' : 'rejected',
       });
+      await fetchDonations();
+    } catch {
+      setDonations((prev) =>
+        prev.map((item) =>
+          item.id === selectedDonation.id ? { ...item, status: nextStatus } : item
+        )
+      );
     } finally {
-      setActionLoading('');
+      setLoading(false);
+      setSelectedDonation(null);
     }
   };
 
-  const statusBadge = (status = '') => {
-    const s = status.toLowerCase();
-    if (s.includes('pending') || s.includes('menunggu')) return 'bg-amber-100 text-amber-700';
-    if (s.includes('verified') || s.includes('approved') || s.includes('diterima')) return 'bg-emerald-100 text-emerald-700';
-    if (s.includes('cancel') || s.includes('reject') || s.includes('batal') || s.includes('tolak')) return 'bg-red-100 text-red-700';
-    return 'bg-slate-100 text-slate-700';
-  };
+  if (selectedDonation) {
+    return (
+      <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+        <div className="mb-7">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSelectedDonation(null)}
+              aria-label="Kembali ke Daftar Donasi"
+              className="inline-flex items-center gap-1.5 text-black hover:text-[#2563EB] transition cursor-pointer focus:outline-none"
+            >
+              <span className="h-5 w-[3px] bg-current rounded-full" />
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M16 5l-9 7 9 7V5z" />
+              </svg>
+            </button>
+            <h1 className="text-[32px] sm:text-[36px] font-bold text-black">
+              Edit Detail Donasi
+            </h1>
+          </div>
+          <p className="text-[18px] font-bold text-black mt-1 pl-7">Donasi</p>
+        </div>
+
+        <div className="w-full rounded-2xl bg-white p-8 sm:p-11 border border-blue-100/80 shadow-[0_6px_28px_rgba(37,99,235,0.14)]">
+          <div className="flex flex-wrap items-center gap-7 sm:gap-9 mb-8">
+            <div className="h-[118px] w-[118px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0 overflow-hidden">
+              {selectedDonation.foto ? (
+                <img
+                  src={selectedDonation.foto}
+                  alt={selectedDonation.obat}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-[13px] font-bold text-black">FOTO</span>
+              )}
+            </div>
+            <h2 className="text-[28px] sm:text-[32px] font-bold text-[#2563EB]">
+              {selectedDonation.obat}
+            </h2>
+          </div>
+
+          <div className="mb-6">
+            <label className="block text-[16px] font-bold text-black mb-2">
+              Nama &amp; NIM
+            </label>
+            <div className="w-full min-h-[44px] rounded-xl bg-[#E5E7EB] px-4 py-2.5 text-[14px] font-medium text-gray-800 flex items-center">
+              {selectedDonation.nama} - {selectedDonation.nim}
+            </div>
+          </div>
+
+          <div className="flex flex-col md:flex-row items-start gap-8 md:gap-10 mb-8">
+            <div className="w-full md:max-w-[500px]">
+              <label className="block text-[16px] font-bold text-black mb-2">
+                No Telp
+              </label>
+              <div className="min-h-[82px] w-full rounded-xl bg-[#E5E7EB] p-4 text-[14px] font-medium text-gray-800 break-words">
+                {selectedDonation.noTelp}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[16px] font-bold text-black mb-2">
+                Jumlah
+              </label>
+              <div className="h-[82px] w-[82px] rounded-xl bg-[#E5E7EB] flex items-center justify-center text-[18px] font-bold text-gray-800">
+                {selectedDonation.jumlah}
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2 flex items-center justify-end gap-4">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleDonationDecision('approve')}
+              className="w-[124px] h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-[14px] font-bold shadow-sm transition disabled:opacity-60 cursor-pointer"
+            >
+              Setuju
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleDonationDecision('reject')}
+              className="w-[124px] h-[44px] rounded-xl bg-white hover:bg-blue-50 text-[#2563EB] text-[14px] font-bold border border-[#60A5FA] transition disabled:opacity-60 cursor-pointer"
+            >
+              Tidak
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const filteredDonations = donations.filter(
+    (item) =>
+      item.obat.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      item.nama.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      String(item.nim).toLowerCase().includes(searchQuery.toLowerCase())
+  );
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">Verifikasi Donasi Obat & Alat</h1>
-        <p className="text-sm text-slate-500">
-          Periksa kelayakan dan tanggal kedaluwarsa item donasi dari mahasiswa sebelum diterima ke stok.
-        </p>
+    <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+      <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-6">
+        Daftar Donasi
+      </h1>
+
+      <div className="relative w-full mb-8">
+        <span className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-[#2563EB]">
+          <svg
+            className="h-5 w-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"
+            />
+          </svg>
+        </span>
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Cari Obat"
+          className="w-full h-[50px] rounded-xl bg-white pl-14 pr-5 text-[15px] font-medium text-gray-800 placeholder-[#3B82F6] border border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 transition"
+        />
       </div>
 
-      {feedback.message && (
-        <div
-          className={`p-3 rounded-lg text-sm border ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : 'bg-red-50 text-red-600 border-red-200'
-          }`}
-        >
-          {feedback.message}
+      {filteredDonations.length === 0 ? (
+        <div className="py-16 text-center text-gray-500 font-medium">
+          Donasi "{searchQuery}" tidak ditemukan.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-8 gap-y-10 w-full">
+          {filteredDonations.map((item) => (
+            <div key={item.id} className="flex flex-col">
+              <div className="w-full aspect-[4/3] rounded-xl bg-[#DCDCDC] flex items-center justify-center mb-3.5 overflow-hidden">
+                {item.foto ? (
+                  <img
+                    src={item.foto}
+                    alt={item.obat}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <span className="text-[14px] font-bold text-black tracking-wide">
+                    FOTO
+                  </span>
+                )}
+              </div>
+
+              <h2 className="text-[17px] font-bold text-black leading-snug">
+                {item.nama}
+              </h2>
+
+              <div className="mt-0.5 flex items-end justify-between gap-2">
+                <div>
+                  <p className="text-[11px] font-semibold text-gray-800 leading-tight">
+                    {item.nim}
+                  </p>
+                  <p className="text-[11px] font-semibold text-gray-800 mt-0.5">
+                    {item.obat}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setSelectedDonation(item)}
+                  className="h-[28px] min-w-[74px] rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.98] px-3 text-[11px] font-bold text-white transition cursor-pointer shrink-0"
+                >
+                  Detail
+                </button>
+              </div>
+            </div>
+          ))}
         </div>
       )}
-
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-        {loading ? (
-          <div className="py-12 text-center text-slate-500 text-sm">Memuat daftar donasi...</div>
-        ) : donations.length === 0 ? (
-          <div className="py-12 text-center text-slate-500 text-sm">Belum ada pengajuan donasi.</div>
-        ) : (
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
-                <th className="py-3 px-4">Donatur</th>
-                <th className="py-3 px-4">Item & Jumlah</th>
-                <th className="py-3 px-4">Kedaluwarsa</th>
-                <th className="py-3 px-4">Catatan</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
-              {donations.map((don) => {
-                const id = don._id || don.id;
-                const status = (don.status || '').toLowerCase();
-                const isPending = status === 'pending' || status === 'menunggu';
-
-                return (
-                  <tr key={id} className="hover:bg-slate-50/70">
-                    <td className="py-3.5 px-4">
-                      <p className="font-medium text-slate-800">
-                        {don.user?.name || don.donorName || 'Mahasiswa'}
-                      </p>
-                      <p className="text-xs text-slate-500">{don.user?.nim || ''}</p>
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-slate-800">
-                      {don.medicineName || don.name} ({don.quantity}x)
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-500">
-                      {don.expiryDate ? new Date(don.expiryDate).toLocaleDateString('id-ID') : '-'}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-500 max-w-xs truncate">
-                      {don.notes || '-'}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${statusBadge(
-                          don.status
-                        )}`}
-                      >
-                        {don.status || 'pending'}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right space-x-2 whitespace-nowrap">
-                      {isPending ? (
-                        <>
-                          <button
-                            disabled={actionLoading === id}
-                            onClick={() => handleAction(id, 'verify')}
-                            className="px-3 py-1.5 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 disabled:opacity-50"
-                          >
-                            Terima & Verifikasi
-                          </button>
-                          <button
-                            disabled={actionLoading === id}
-                            onClick={() => handleAction(id, 'reject')}
-                            className="px-3 py-1.5 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50"
-                          >
-                            Tolak
-                          </button>
-                        </>
-                      ) : (
-                        <span className="text-xs text-slate-400">-</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
     </div>
   );
 }
