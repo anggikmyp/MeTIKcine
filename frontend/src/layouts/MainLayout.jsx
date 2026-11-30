@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function MainLayout() {
@@ -30,7 +30,8 @@ export default function MainLayout() {
     { label: 'Donasi Obat', to: '/donations', exact: true },
   ];
 
-  const menus = user?.role === 'mahasiswa' ? studentMenus : adminMenus;
+  const isStudent = user?.role === 'mahasiswa';
+  const menus = isStudent ? studentMenus : adminMenus;
 
   const checkMenuActive = (item) => {
     const currentFull = `${location.pathname}${location.search}`;
@@ -59,7 +60,11 @@ export default function MainLayout() {
         <div>
           {/* Lingkaran Avatar Profil Putih */}
           <div className="flex flex-col items-center mb-10">
-            <div className="h-[132px] w-[132px] rounded-full bg-white flex items-center justify-center shadow-sm">
+            <Link
+              to={isStudent ? '/dashboard' : '/admin/profile'}
+              title={isStudent ? 'Dashboard' : 'Profil Saya'}
+              className="h-[132px] w-[132px] rounded-full bg-white flex items-center justify-center shadow-sm hover:scale-[1.03] transition cursor-pointer"
+            >
               <svg
                 viewBox="0 0 24 24"
                 className="h-[78px] w-[78px] text-[#2563EB]"
@@ -67,7 +72,7 @@ export default function MainLayout() {
               >
                 <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.34 0-10 1.68-10 5v2.5h20v-2.5c0-3.32-6.66-5-10-5z" />
               </svg>
-            </div>
+            </Link>
           </div>
 
           {/* Daftar Menu Navigasi */}

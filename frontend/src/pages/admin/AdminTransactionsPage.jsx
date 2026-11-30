@@ -516,16 +516,16 @@ export default function AdminTransactionsPage() {
         </h1>
 
         <div className="w-full overflow-x-auto">
-          <table className="w-full border-collapse text-center">
+          <table className="w-full table-fixed border-collapse text-center">
             <thead>
               <tr className="bg-[#2563EB] text-white text-[15px] font-bold">
-                <th className="w-[30%] py-4 px-6 rounded-l-xl text-center">
+                <th className="w-[24%] py-4 px-5 rounded-l-xl text-center">
                   Mahasiswa
                 </th>
                 <th className="w-[18%] py-4 px-4 text-center">Tanggal</th>
-                <th className="w-[24%] py-4 px-4 text-center">Obat</th>
-                <th className="w-[20%] py-4 px-4 text-center">Status</th>
-                <th className="w-[8%] py-4 px-6 rounded-r-xl text-center">
+                <th className="w-[26%] py-4 px-4 text-center">Obat</th>
+                <th className="w-[24%] py-4 px-4 text-center">Status</th>
+                <th className="w-[8%] py-4 px-5 rounded-r-xl text-center">
                   <span className="inline-block h-2.5 w-2.5 rounded-full bg-white" />
                 </th>
               </tr>
@@ -536,8 +536,8 @@ export default function AdminTransactionsPage() {
                   key={row.id}
                   className="text-[15px] font-bold text-gray-900 hover:bg-blue-50/40 transition"
                 >
-                  <td className="py-4 px-6">
-                    <div className="inline-flex items-center gap-4 text-left">
+                  <td className="py-4 px-5 text-center">
+                    <div className="inline-flex items-center gap-3.5 text-left">
                       <div className="h-[64px] w-[64px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0">
                         <span className="text-[11px] font-bold text-black">
                           FOTO
@@ -562,7 +562,7 @@ export default function AdminTransactionsPage() {
                   <td className="py-4 px-4 text-center">
                     {renderReturnBadge(row.status)}
                   </td>
-                  <td className="py-4 px-6 text-center">
+                  <td className="py-4 px-5 text-center">
                     <button
                       type="button"
                       onClick={() => setSelectedReturn(row)}
@@ -594,16 +594,16 @@ export default function AdminTransactionsPage() {
       </h1>
 
       <div className="w-full overflow-x-auto">
-        <table className="w-full border-collapse text-center">
+        <table className="w-full table-fixed border-collapse text-center">
           <thead>
             <tr className="bg-[#2563EB] text-white text-[15px] font-bold">
-              <th className="w-[30%] py-4 px-6 rounded-l-xl text-center">
+              <th className="w-[24%] py-4 px-5 rounded-l-xl text-center">
                 Mahasiswa
               </th>
               <th className="w-[18%] py-4 px-4 text-center">Tanggal</th>
-              <th className="w-[24%] py-4 px-4 text-center">Obat</th>
-              <th className="w-[20%] py-4 px-4 text-center">Status</th>
-              <th className="w-[8%] py-4 px-6 rounded-r-xl text-center">
+              <th className="w-[26%] py-4 px-4 text-center">Obat</th>
+              <th className="w-[24%] py-4 px-4 text-center">Status</th>
+              <th className="w-[8%] py-4 px-5 rounded-r-xl text-center">
                 <span className="inline-block h-2.5 w-2.5 rounded-full bg-white" />
               </th>
             </tr>
@@ -614,8 +614,8 @@ export default function AdminTransactionsPage() {
                 key={row.id}
                 className="text-[15px] font-bold text-gray-900 hover:bg-blue-50/40 transition"
               >
-                <td className="py-4 px-6">
-                  <div className="inline-flex items-center gap-4 text-left">
+                <td className="py-4 px-5 text-center">
+                  <div className="inline-flex items-center gap-3.5 text-left">
                     <div className="h-[64px] w-[64px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0">
                       <span className="text-[11px] font-bold text-black">
                         FOTO
@@ -640,7 +640,7 @@ export default function AdminTransactionsPage() {
                 <td className="py-4 px-4 text-center">
                   {renderSubmissionBadge(row.status)}
                 </td>
-                <td className="py-4 px-6 text-center">
+                <td className="py-4 px-5 text-center">
                   <button
                     type="button"
                     onClick={() => setSelectedSubmission(row)}

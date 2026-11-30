@@ -19,6 +19,7 @@ import AdminMedicinesPage from './pages/admin/AdminMedicinesPage';
 import AdminTransactionsPage from './pages/admin/AdminTransactionsPage';
 import AdminDonationsPage from './pages/admin/AdminDonationsPage';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
+import AdminProfilePage from './pages/admin/AdminProfilePage';
 
 export default function App() {
   return (
@@ -47,6 +48,7 @@ export default function App() {
               <Route path="/admin/transactions" element={<AdminTransactionsPage />} />
               <Route path="/admin/donations" element={<AdminDonationsPage />} />
               <Route path="/admin/users" element={<AdminUsersPage />} />
+              <Route path="/admin/profile" element={<AdminProfilePage />} />
             </Route>
           </Route>
 

@@ -53,14 +53,16 @@ export default function AdminUsersPage() {
       </h1>
 
       <div className="w-full overflow-x-auto">
-        <table className="w-full border-collapse text-center">
+        <table className="w-full table-fixed border-collapse text-center">
           <thead>
             <tr className="bg-[#2563EB] text-white text-[15px] font-bold">
-              <th className="w-[40%] py-4 px-8 rounded-l-xl text-left">
+              <th className="w-[34%] py-4 px-6 rounded-l-xl text-center">
                 Mahasiswa
               </th>
-              <th className="w-[30%] py-4 px-6 text-center">Prodi</th>
-              <th className="w-[30%] py-4 px-6 rounded-r-xl text-center">
+              <th className="w-[33%] py-4 px-6 text-center">
+                Prodi
+              </th>
+              <th className="w-[33%] py-4 px-6 rounded-r-xl text-center">
                 No Telp
               </th>
             </tr>
@@ -71,8 +73,8 @@ export default function AdminUsersPage() {
                 key={row.id}
                 className="text-[15px] font-bold text-gray-900 hover:bg-blue-50/40 transition"
               >
-                <td className="py-4 px-8 text-left">
-                  <div className="inline-flex items-center gap-4">
+                <td className="py-4 px-6 text-center">
+                  <div className="inline-flex items-center justify-center gap-4 text-left">
                     <div className="h-[64px] w-[64px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0 overflow-hidden">
                       {row.foto ? (
                         <img
