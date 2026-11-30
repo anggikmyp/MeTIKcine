@@ -14,11 +14,16 @@ const upload = multer({
     filename: (req, file, cb) => cb(null, crypto.randomBytes(8).toString('hex') + EXT[file.mimetype]),
   }),
   limits: { fileSize: 2 * 1024 * 1024 },
-  fileFilter: (req, file, cb) => cb(null, !!EXT[file.mimetype]),
+  fileFilter: (req, file, cb) =>
+  EXT[file.mimetype] ? cb(null, true) : cb(new Error('INVALID_TYPE')),
 });
 
 const uploadImage = (req, res, next) => upload.single('image')(req, res, (err) => {
-  if (err) return next(fail('Gagal mengunggah gambar (maks 2MB, JPG/PNG/WEBP).', 400, 'UPLOAD_ERROR'));
+  if (err) {
+    return res.status(400).json({
+      error: { code: 'UPLOAD_ERROR', message: 'Gagal mengunggah gambar (maks 2MB, JPG/PNG/WEBP).' },
+    });
+  }
   next();
 });
 
