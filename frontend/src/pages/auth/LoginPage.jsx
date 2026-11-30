@@ -35,7 +35,10 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen w-full bg-white flex items-center justify-center overflow-hidden px-4">
+    <div
+      style={{ fontFamily: "'Inter', sans-serif" }}
+      className="relative min-h-screen w-full bg-white flex items-center justify-center overflow-hidden px-4"
+    >
       {/* Pendar cahaya biru & hijau lembut di belakang form sesuai Figma */}
       <div
         aria-hidden="true"
@@ -80,7 +83,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Masukan Email Anda"
-              className="w-full h-[54px] rounded-xl bg-white px-5 text-[15px] text-gray-800 placeholder-gray-400 shadow-[0_3px_14px_rgba(15,23,42,0.08)] border border-gray-100 focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+              className="w-full h-[54px] rounded-xl bg-white px-5 text-[15px] font-normal text-gray-800 placeholder-gray-400 shadow-[0_3px_14px_rgba(15,23,42,0.08)] border border-gray-100 focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
             />
           </div>
 
@@ -100,7 +103,7 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Masukan Password Disini"
-                className="w-full h-[54px] rounded-xl bg-white pl-5 pr-12 text-[15px] text-gray-800 placeholder-gray-400 shadow-[0_3px_14px_rgba(15,23,42,0.08)] border border-gray-100 focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+                className="w-full h-[54px] rounded-xl bg-white pl-5 pr-12 text-[15px] font-normal text-gray-800 placeholder-gray-400 shadow-[0_3px_14px_rgba(15,23,42,0.08)] border border-gray-100 focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
               />
               <button
                 type="button"
@@ -158,7 +161,7 @@ export default function LoginPage() {
               {loading ? 'Memproses...' : 'Login'}
             </button>
 
-            <p className="mt-3.5 text-[13px] text-gray-500">
+            <p className="mt-3.5 text-[13px] font-normal text-gray-500">
               Belum ada akun?{' '}
               <Link
                 to="/register"
