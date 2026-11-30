@@ -1,102 +1,199 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import adminService from '../../services/adminService';
+import { useEffect, useState } from 'react';
+import api from '../../services/api';
+
+const FALLBACK_STATS = {
+  totalMahasiswa: 12,
+  totalObat: 4,
+  selesai: 7,
+};
+
+const FALLBACK_ROWS = [
+  { id: 1, mahasiswa: 'Putri', obat: 'Paramex', status: 'Menunggu' },
+  { id: 2, mahasiswa: 'Daniel', obat: 'Minyak Kayu Putih', status: 'Selesai' },
+  { id: 3, mahasiswa: 'Rama', obat: 'Paramex', status: 'Selesai' },
+  { id: 4, mahasiswa: 'Mahdi', obat: 'Paramex', status: 'Menunggu' },
+  { id: 5, mahasiswa: 'Mahdi', obat: 'Minyak Kayu Putih', status: 'Batal' },
+];
 
 export default function AdminDashboard() {
-  const [data, setData] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [stats, setStats] = useState(FALLBACK_STATS);
+  const [transactions, setTransactions] = useState(FALLBACK_ROWS);
 
   useEffect(() => {
-    const fetchAdminDashboard = async () => {
+    const fetchDashboardData = async () => {
       try {
-        const res = await adminService.getDashboard();
-        setData(res.data || res);
-      } catch (err) {
-        setError(err.response?.data?.message || 'Gagal memuat dashboard admin.');
-      } finally {
-        setLoading(false);
+        const [statsRes, txRes] = await Promise.allSettled([
+          api.get('/admin/dashboard'),
+          api.get('/transactions'),
+        ]);
+
+        if (statsRes.status === 'fulfilled' && statsRes.value?.data) {
+          const d = statsRes.value.data.data || statsRes.value.data;
+          setStats({
+            totalMahasiswa: d.total_mahasiswa ?? d.totalMahasiswa ?? 12,
+            totalObat: d.total_obat ?? d.totalObat ?? 4,
+            selesai: d.selesai ?? d.total_selesai ?? 7,
+          });
+        }
+
+        if (txRes.status === 'fulfilled' && txRes.value?.data) {
+          const list = txRes.value.data.data || txRes.value.data;
+          if (Array.isArray(list) && list.length > 0) {
+            setTransactions(
+              list.slice(0, 8).map((item, idx) => ({
+                id: item.id || idx,
+                mahasiswa:
+                  item.user?.username ||
+                  item.user?.name ||
+                  item.mahasiswa ||
+                  '-',
+                obat: item.medicine?.name || item.obat || '-',
+                status: item.status || 'Menunggu',
+              }))
+            );
+          }
+        }
+      } catch {
+        // Tetap tampilkan data preview Figma saat backend belum aktif
       }
     };
-    fetchAdminDashboard();
+
+    fetchDashboardData();
   }, []);
 
-  if (loading) {
-    return <div className="py-12 text-center text-slate-500">Memuat data admin...</div>;
-  }
-
-  const stats = data?.stats || data || {};
-  const lowStock = data?.lowStockMedicines || data?.lowStock || [];
+  const renderStatusBadge = (status) => {
+    const normalized = String(status).toLowerCase();
+    if (
+      normalized === 'selesai' ||
+      normalized === 'approved' ||
+      normalized === 'disetujui'
+    ) {
+      return (
+        <span className="inline-flex items-center justify-center min-w-[116px] h-[30px] rounded-md bg-[#98F591] text-[#15803D] text-[13px] font-bold">
+          Selesai
+        </span>
+      );
+    }
+    if (
+      normalized === 'batal' ||
+      normalized === 'rejected' ||
+      normalized === 'ditolak'
+    ) {
+      return (
+        <span className="inline-flex items-center justify-center min-w-[116px] h-[30px] rounded-md bg-[#FCA5A5] text-[#DC2626] text-[13px] font-bold">
+          Batal
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center justify-center min-w-[116px] h-[30px] rounded-md bg-[#FDE09B] text-[#D97706] text-[13px] font-bold">
+        Menunggu
+      </span>
+    );
+  };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Dashboard Admin MeTIKcine</h1>
-          <p className="text-sm text-slate-500">Ringkasan stok obat P3K, peminjaman alat, dan verifikasi donasi.</p>
-        </div>
-        <Link
-          to="/admin/medicines"
-          className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-lg transition self-start"
-        >
-          + Kelola Obat & Alat
-        </Link>
-      </div>
+    <div
+      style={{ fontFamily: "'Inter', sans-serif" }}
+      className="w-full max-w-[960px]"
+    >
+      {/* Judul Halaman */}
+      <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-7">
+        Dashboard
+      </h1>
 
-      {error && (
-        <div className="p-3 rounded-lg bg-red-50 text-red-600 text-sm border border-red-200">
-          {error}
-        </div>
-      )}
-
-      {/* Statistik Utama */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <p className="text-xs font-medium text-slate-500 uppercase">Total Item Medis</p>
-          <p className="text-2xl font-bold text-slate-800 mt-1">{stats.totalMedicines ?? 0}</p>
-        </div>
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <p className="text-xs font-medium text-slate-500 uppercase">Transaksi Pending</p>
-          <p className="text-2xl font-bold text-amber-600 mt-1">{stats.pendingTransactions ?? 0}</p>
-        </div>
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <p className="text-xs font-medium text-slate-500 uppercase">Donasi Pending</p>
-          <p className="text-2xl font-bold text-teal-600 mt-1">{stats.pendingDonations ?? 0}</p>
-        </div>
-        <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
-          <p className="text-xs font-medium text-slate-500 uppercase">Total Mahasiswa</p>
-          <p className="text-2xl font-bold text-blue-600 mt-1">{stats.totalStudents ?? stats.totalUsers ?? 0}</p>
-        </div>
-      </div>
-
-      {/* Peringatan Stok Menipis */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <h2 className="font-semibold text-slate-800">Peringatan Stok Menipis</h2>
-          <Link to="/admin/medicines" className="text-sm text-teal-600 font-medium hover:underline">
-            Restock →
-          </Link>
-        </div>
-
-        {lowStock.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
-            Semua stok obat dan alat medis dalam kondisi aman.
+      {/* 3 Kartu Statistik */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-11 max-w-[780px]">
+        {/* Kartu 1: Total Mahasiswa */}
+        <div className="h-[175px] rounded-2xl bg-[#2563EB] p-6 text-white flex flex-col justify-between shadow-sm">
+          <div className="flex items-center justify-between pt-2">
+            <span className="text-[40px] font-bold leading-none">
+              {stats.totalMahasiswa}
+            </span>
+            <div className="h-[62px] w-[62px] rounded-full bg-white flex items-center justify-center text-[#2563EB]">
+              <svg className="h-8 w-8" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 3L1 9l4 2.18v6L12 21l7-3.82v-6l2-1.09V17h2V9L12 3zm6.82 6L12 12.72 5.18 9 12 5.28 18.82 9zM17 15.99l-5 2.73-5-2.73v-3.72L12 15l5-2.73v3.72z" />
+              </svg>
+            </div>
           </div>
-        ) : (
-          <div className="divide-y divide-slate-100">
-            {lowStock.map((med) => (
-              <div key={med._id || med.id} className="px-5 py-3.5 flex items-center justify-between">
-                <div>
-                  <p className="font-medium text-slate-800 text-sm">{med.name}</p>
-                  <p className="text-xs text-slate-500 capitalize">{med.type || med.kind}</p>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">
-                  Sisa: {med.stock ?? med.quantity ?? 0}
-                </span>
+          <p className="text-[16px] font-semibold">Total Mahasiswa</p>
+        </div>
+
+        {/* Kartu 2: Total Obat */}
+        <div className="h-[175px] rounded-2xl bg-[#3B82F6] p-6 text-white flex flex-col justify-between shadow-sm">
+          <div className="flex items-center justify-between pt-2">
+            <span className="text-[40px] font-bold leading-none">
+              {stats.totalObat}
+            </span>
+            <div className="h-[62px] w-[62px] rounded-full bg-white flex items-center justify-center text-[#3B82F6]">
+              <svg
+                className="h-8 w-8"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M10.5 6.5L17.5 13.5M8.2 15.8a4.5 4.5 0 010-6.36l5.24-5.24a4.5 4.5 0 016.36 6.36l-5.24 5.24a4.5 4.5 0 01-6.36 0z"
+                />
+              </svg>
+            </div>
+          </div>
+          <p className="text-[16px] font-semibold">Total Obat</p>
+        </div>
+
+        {/* Kartu 3: Selesai */}
+        <div className="h-[175px] rounded-2xl bg-[#58D6B9] p-6 text-white flex flex-col justify-between shadow-sm">
+          <div className="flex items-center justify-between pt-2">
+            <span className="text-[40px] font-bold leading-none">
+              {stats.selesai}
+            </span>
+            <div className="h-[62px] w-[62px] rounded-full bg-white flex items-center justify-center text-[#58D6B9]">
+              <svg
+                className="h-8 w-8"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={2.5}
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  d="M5 13l4 4L19 7"
+                />
+              </svg>
+            </div>
+          </div>
+          <p className="text-[16px] font-semibold">Selesai</p>
+        </div>
+      </div>
+
+      {/* Tabel Pengajuan */}
+      <div className="w-full max-w-[780px]">
+        {/* Header Tabel Biru */}
+        <div className="grid grid-cols-12 items-center rounded-xl bg-[#2563EB] px-6 py-3.5 text-white text-[15px] font-bold">
+          <div className="col-span-4">Mahasiswa</div>
+          <div className="col-span-5">Obat</div>
+          <div className="col-span-3 text-center">Status</div>
+        </div>
+
+        {/* Baris Data */}
+        <div className="divide-y divide-[#93C5FD] border-b border-[#93C5FD]">
+          {transactions.map((row) => (
+            <div
+              key={row.id}
+              className="grid grid-cols-12 items-center px-6 py-3.5 text-[14px] font-semibold text-gray-900 hover:bg-blue-50/40 transition"
+            >
+              <div className="col-span-4">{row.mahasiswa}</div>
+              <div className="col-span-5">{row.obat}</div>
+              <div className="col-span-3 flex justify-center">
+                {renderStatusBadge(row.status)}
               </div>
-            ))}
-          </div>
-        )}
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

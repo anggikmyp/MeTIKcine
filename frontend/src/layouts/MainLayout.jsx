@@ -1,101 +1,110 @@
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function MainLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   const handleLogout = () => {
-    logout();
+    if (logout) logout();
     navigate('/login');
   };
 
-  const navLinks =
-    user?.role === 'admin'
-      ? [
-          { to: '/admin', label: 'Dashboard' },
-          { to: '/admin/medicines', label: 'Kelola Obat & Alat' },
-          { to: '/admin/transactions', label: 'Transaksi' },
-          { to: '/admin/donations', label: 'Verifikasi Donasi' },
-          { to: '/admin/users', label: 'Data Mahasiswa' },
-        ]
-      : [
-          { to: '/dashboard', label: 'Dashboard' },
-          { to: '/medicines', label: 'Katalog P3K & Alat' },
-          { to: '/transactions', label: 'Riwayat & Pengembalian' },
-          { to: '/donations', label: 'Donasi Obat' },
-        ];
+  // Menu Admin sesuai desain Figma IYOOO.png & rute App.jsx
+  const adminMenus = [
+    { label: 'Dashboard', to: '/admin', exact: true },
+    { label: 'Daftar Obat', to: '/admin/medicines', exact: true },
+    { label: 'Tambah Obat', to: '/admin/medicines?action=add', exact: false },
+    { label: 'Detail Pengajuan', to: '/admin/transactions', exact: true },
+    { label: 'Pengembalian', to: '/admin/transactions?tab=returns', exact: false },
+    { label: 'Donasi', to: '/admin/donations', exact: true },
+    { label: 'Data Mahasiswa', to: '/admin/users', exact: true },
+  ];
+
+  // Menu Mahasiswa sesuai rute App.jsx
+  const studentMenus = [
+    { label: 'Dashboard', to: '/dashboard', exact: true },
+    { label: 'Daftar Obat', to: '/medicines', exact: true },
+    { label: 'Riwayat Pengajuan', to: '/transactions', exact: true },
+    { label: 'Donasi Obat', to: '/donations', exact: true },
+  ];
+
+  const menus = user?.role === 'mahasiswa' ? studentMenus : adminMenus;
+
+  const checkMenuActive = (item) => {
+    const currentFull = `${location.pathname}${location.search}`;
+    if (item.to.includes('?')) {
+      return currentFull === item.to;
+    }
+    if (item.exact) {
+      return location.pathname === item.to && !location.search;
+    }
+    return location.pathname.startsWith(item.to);
+  };
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50">
-      {/* Navbar */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <Link
-            to={user?.role === 'admin' ? '/admin' : '/dashboard'}
-            className="text-xl font-bold text-teal-600 tracking-tight"
-          >
-            MeTIKcine
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-1">
-            {navLinks.map((item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === '/dashboard' || item.to === '/admin'}
-                className={({ isActive }) =>
-                  `px-3 py-2 rounded-lg text-sm font-medium transition ${
-                    isActive
-                      ? 'bg-teal-50 text-teal-700'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`
-                }
+    <div
+      style={{ fontFamily: "'Inter', sans-serif" }}
+      className="min-h-screen w-full bg-white flex flex-col md:flex-row"
+    >
+      {/* Sidebar Kiri: Gradasi Biru ke Hijau Toska */}
+      <aside
+        className="w-full md:w-[270px] lg:w-[285px] shrink-0 flex flex-col justify-between py-10 px-7 text-white select-none"
+        style={{
+          background:
+            'linear-gradient(180deg, #2563EB 0%, #3B82F6 48%, #86D5B0 100%)',
+        }}
+      >
+        <div>
+          {/* Lingkaran Avatar Profil Putih */}
+          <div className="flex flex-col items-center mb-10">
+            <div className="h-[132px] w-[132px] rounded-full bg-white flex items-center justify-center shadow-sm">
+              <svg
+                viewBox="0 0 24 24"
+                className="h-[78px] w-[78px] text-[#2563EB]"
+                fill="currentColor"
               >
-                {item.label}
-              </NavLink>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-3">
-            <div className="text-right hidden sm:block">
-              <p className="text-sm font-semibold text-slate-800 leading-none">
-                {user?.name || 'Pengguna'}
-              </p>
-              <span className="text-xs text-teal-600 font-medium capitalize">
-                {user?.role || 'mahasiswa'}
-              </span>
+                <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.34 0-10 1.68-10 5v2.5h20v-2.5c0-3.32-6.66-5-10-5z" />
+              </svg>
             </div>
-            <button
-              onClick={handleLogout}
-              className="px-3 py-1.5 text-sm font-medium text-red-600 border border-red-200 rounded-lg hover:bg-red-50 transition"
-            >
-              Keluar
-            </button>
           </div>
+
+          {/* Daftar Menu Navigasi */}
+          <nav className="flex flex-col space-y-2.5 pl-2">
+            {menus.map((item) => {
+              const active = checkMenuActive(item);
+              return (
+                <NavLink
+                  key={item.label}
+                  to={item.to}
+                  className={`block w-fit rounded-lg px-4 py-2 text-[15px] font-bold transition ${
+                    active
+                      ? 'bg-white text-[#2563EB] shadow-sm'
+                      : 'text-white hover:bg-white/15'
+                  }`}
+                >
+                  {item.label}
+                </NavLink>
+              );
+            })}
+          </nav>
         </div>
 
-        {/* Navigasi Mobile */}
-        <div className="md:hidden border-t border-slate-100 px-4 py-2 flex gap-2 overflow-x-auto">
-          {navLinks.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/dashboard' || item.to === '/admin'}
-              className={({ isActive }) =>
-                `px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap ${
-                  isActive ? 'bg-teal-600 text-white' : 'bg-slate-100 text-slate-700'
-                }`
-              }
-            >
-              {item.label}
-            </NavLink>
-          ))}
+        {/* Tombol Logout Halus di Bawah Sidebar */}
+        <div className="pt-8 pl-2">
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="text-[13px] font-semibold text-white/85 hover:text-white hover:underline cursor-pointer"
+          >
+            Keluar / Logout
+          </button>
         </div>
-      </header>
+      </aside>
 
-      {/* Konten Halaman */}
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
+      {/* Area Konten Utama Kanan */}
+      <main className="flex-1 bg-white px-6 sm:px-12 lg:px-14 py-10 overflow-x-auto">
         <Outlet />
       </main>
     </div>
