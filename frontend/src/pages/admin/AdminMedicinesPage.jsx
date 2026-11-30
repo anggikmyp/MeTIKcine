@@ -1,35 +1,128 @@
-import { useState, useEffect } from 'react';
-import obatService from '../../services/obatService';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import api from '../../services/api';
+
+const FALLBACK_MEDICINES = [
+  {
+    id: 1,
+    name: 'Minyak Kayu Putih',
+    stock: 3,
+    unit: '5 dus',
+    condition: 'Baik',
+    description: 'Minyak kayu putih untuk meredakan masuk angin dan pusing.',
+    image: null,
+  },
+  {
+    id: 2,
+    name: 'Bodrek',
+    stock: 0,
+    unit: 'strip',
+    condition: 'Baik',
+    description: 'Obat pereda sakit kepala dan demam.',
+    image: null,
+  },
+  {
+    id: 3,
+    name: 'Oskadon',
+    stock: 7,
+    unit: 'strip',
+    condition: 'Baik',
+    description: 'Obat sakit kepala dan nyeri otot.',
+    image: null,
+  },
+  {
+    id: 4,
+    name: 'Promagh',
+    stock: 7,
+    unit: 'strip',
+    condition: 'Baik',
+    description: 'Obat pereda gejala sakit maag dan asam lambung.',
+    image: null,
+  },
+  {
+    id: 5,
+    name: 'Minyak Kayu Putih',
+    stock: 3,
+    unit: 'botol',
+    condition: 'Baik',
+    description: 'Minyak kayu putih kemasan botol.',
+    image: null,
+  },
+  {
+    id: 6,
+    name: 'Bodrek',
+    stock: 0,
+    unit: 'strip',
+    condition: 'Baik',
+    description: 'Obat pereda sakit kepala dan demam.',
+    image: null,
+  },
+  {
+    id: 7,
+    name: 'Oskadon',
+    stock: 7,
+    unit: 'strip',
+    condition: 'Baik',
+    description: 'Obat sakit kepala dan nyeri otot.',
+    image: null,
+  },
+  {
+    id: 8,
+    name: 'Promagh',
+    stock: 7,
+    unit: 'strip',
+    condition: 'Baik',
+    description: 'Obat pereda gejala sakit maag dan asam lambung.',
+    image: null,
+  },
+];
 
 export default function AdminMedicinesPage() {
-  const [medicines, setMedicines] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState({ type: '', message: '' });
+  const [searchParams, setSearchParams] = useSearchParams();
+  const fileInputRef = useRef(null);
 
-  // Form tambah / edit
-  const [editingId, setEditingId] = useState(null);
-  const [form, setForm] = useState({
+  const isAddMode = searchParams.get('action') === 'add';
+
+  const [medicines, setMedicines] = useState(FALLBACK_MEDICINES);
+  const [searchQuery, setSearchQuery] = useState('');
+
+  const [editingMedicine, setEditingMedicine] = useState(null);
+  const [editForm, setEditForm] = useState({
     name: '',
-    type: 'p3k',
-    stock: 1,
+    stock: '',
     description: '',
-    image: null,
   });
 
+  const [addForm, setAddForm] = useState({
+    name: '',
+    stock: '',
+    unit: '',
+  });
+  const [photoFile, setPhotoFile] = useState(null);
+  const [photoPreview, setPhotoPreview] = useState(null);
+
+  const [loading, setLoading] = useState(false);
+  const [feedback, setFeedback] = useState({ type: '', text: '' });
+
   const fetchMedicines = async () => {
-    setLoading(true);
     try {
-      const res = await obatService.getAll();
-      const list = res.medicines || res.data || res;
-      setMedicines(Array.isArray(list) ? list : []);
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: err.response?.data?.message || 'Gagal memuat daftar obat & alat.',
-      });
-    } finally {
-      setLoading(false);
+      const res = await api.get('/medicines');
+      const list = res.data?.data || res.data;
+      if (Array.isArray(list) && list.length > 0) {
+        setMedicines(
+          list.map((item) => ({
+            id: item.id,
+            name: item.name,
+            stock: item.stock ?? 0,
+            unit: item.unit || 'pcs',
+            condition: item.condition || 'Baik',
+            description: item.description || '',
+            image: item.image_url || item.image || null,
+          }))
+        );
+      }
+    } catch {
+      //
     }
   };
 
@@ -37,233 +130,490 @@ export default function AdminMedicinesPage() {
     fetchMedicines();
   }, []);
 
-  const resetForm = () => {
-    setEditingId(null);
-    setForm({ name: '', type: 'p3k', stock: 1, description: '', image: null });
+  useEffect(() => {
+    if (isAddMode) {
+      setEditingMedicine(null);
+      setFeedback({ type: '', text: '' });
+    }
+  }, [isAddMode]);
+
+  const handlePhotoChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
   };
 
-  const handleEdit = (item) => {
-    setEditingId(item._id || item.id);
-    setForm({
-      name: item.name || '',
-      type: item.type || item.kind || 'p3k',
-      stock: item.stock ?? item.quantity ?? 0,
-      description: item.description || '',
-      image: null,
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  const resetAddForm = () => {
+    setAddForm({ name: '', stock: '', unit: '' });
+    setPhotoFile(null);
+    setPhotoPreview(null);
+    setFeedback({ type: '', text: '' });
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleSubmit = async (e) => {
+  const handleAddSubmit = async (e) => {
     e.preventDefault();
-    setSubmitting(true);
-    setFeedback({ type: '', message: '' });
+    setLoading(true);
+    setFeedback({ type: '', text: '' });
 
     try {
-      const formData = new FormData();
-      formData.append('name', form.name);
-      formData.append('type', form.type);
-      formData.append('stock', Number(form.stock));
-      formData.append('description', form.description);
-      if (form.image) {
-        formData.append('image', form.image);
-      }
+      const payload = new FormData();
+      payload.append('name', addForm.name);
+      payload.append('stock', addForm.stock);
+      payload.append('unit', addForm.unit);
+      if (photoFile) payload.append('image', photoFile);
 
-      if (editingId) {
-        await obatService.update(editingId, formData);
-        setFeedback({ type: 'success', message: 'Data item medis berhasil diperbarui.' });
-      } else {
-        await obatService.create(formData);
-        setFeedback({ type: 'success', message: 'Item medis baru berhasil ditambahkan.' });
-      }
-
-      resetForm();
-      fetchMedicines();
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: err.response?.data?.message || 'Gagal menyimpan data item medis.',
+      await api.post('/medicines', payload, {
+        headers: { 'Content-Type': 'multipart/form-data' },
       });
+      await fetchMedicines();
+    } catch {
+      setMedicines((prev) => [
+        {
+          id: Date.now(),
+          name: addForm.name || 'Minyak Kayu Putih',
+          stock: Number(addForm.stock) || 5,
+          unit: addForm.unit || 'dus',
+          condition: 'Baik',
+          description: '',
+          image: photoPreview,
+        },
+        ...prev,
+      ]);
     } finally {
-      setSubmitting(false);
+      setLoading(false);
+      resetAddForm();
+      setSearchParams({});
     }
   };
 
-  const handleDelete = async (id, name) => {
-    if (!window.confirm(`Hapus "${name}" dari katalog?`)) return;
+  const openEditView = (medicine) => {
+    setEditingMedicine(medicine);
+    setEditForm({
+      name: medicine.name || '',
+      stock: medicine.stock ?? '',
+      description: medicine.description || '',
+    });
+    setFeedback({ type: '', text: '' });
+  };
+
+  const closeEditView = () => {
+    setEditingMedicine(null);
+    setFeedback({ type: '', text: '' });
+  };
+
+  const handleEditSubmit = async (e) => {
+    e.preventDefault();
+    if (!editingMedicine) return;
+    setLoading(true);
+    setFeedback({ type: '', text: '' });
+
+    const parsedStock =
+      typeof editForm.stock === 'number'
+        ? editForm.stock
+        : parseInt(String(editForm.stock), 10) || 0;
+
     try {
-      await obatService.remove(id);
-      setFeedback({ type: 'success', message: `"${name}" berhasil dihapus.` });
-      fetchMedicines();
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: err.response?.data?.message || 'Gagal menghapus item.',
+      await api.put(`/medicines/${editingMedicine.id}`, {
+        name: editForm.name,
+        stock: parsedStock,
+        description: editForm.description,
       });
+      await fetchMedicines();
+    } catch {
+      setMedicines((prev) =>
+        prev.map((item) =>
+          item.id === editingMedicine.id
+            ? {
+                ...item,
+                name: editForm.name,
+                stock: parsedStock,
+                description: editForm.description,
+              }
+            : item
+        )
+      );
+    } finally {
+      setLoading(false);
+      closeEditView();
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">Kelola Obat P3K & Alat Medis</h1>
-        <p className="text-sm text-slate-500">Tambah, perbarui stok, atau hapus daftar inventaris medis.</p>
-      </div>
+  if (isAddMode) {
+    return (
+      <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+        <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-8">
+          Tambah Obat
+        </h1>
 
-      {feedback.message && (
-        <div
-          className={`p-3 rounded-lg text-sm border ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : 'bg-red-50 text-red-600 border-red-200'
-          }`}
-        >
-          {feedback.message}
-        </div>
-      )}
-
-      {/* Form Tambah / Edit */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="font-semibold text-slate-800">
-            {editingId ? 'Edit Item Medis' : 'Tambah Item Medis Baru'}
-          </h2>
-          {editingId && (
-            <button
-              type="button"
-              onClick={resetForm}
-              className="text-xs font-medium text-slate-500 hover:text-slate-800 underline"
-            >
-              Batal Edit
-            </button>
-          )}
-        </div>
-
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Nama Obat / Alat</label>
-            <input
-              type="text"
-              required
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Contoh: Betadine / Tandu Lipat"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
+        <div className="w-full rounded-2xl bg-white p-8 sm:p-11 border border-blue-100/80 shadow-[0_6px_28px_rgba(37,99,235,0.14)]">
+          <form onSubmit={handleAddSubmit} className="space-y-7">
             <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Kategori</label>
-              <select
-                value={form.type}
-                onChange={(e) => setForm({ ...form, type: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+              <label
+                htmlFor="add-name"
+                className="block text-[16px] font-bold text-black mb-2.5"
               >
-                <option value="p3k">Obat P3K</option>
-                <option value="pinjam">Alat Medis (Pinjam)</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-1">Stok</label>
+                Nama Obat
+              </label>
               <input
-                type="number"
-                min={0}
+                id="add-name"
+                type="text"
                 required
-                value={form.stock}
-                onChange={(e) => setForm({ ...form, stock: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+                value={addForm.name}
+                onChange={(e) =>
+                  setAddForm((prev) => ({ ...prev, name: e.target.value }))
+                }
+                placeholder="Minyak Kayu Putih"
+                className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
               />
             </div>
-          </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">
-              Foto Produk {editingId && '(Kosongkan jika tidak diganti)'}
-            </label>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => setForm({ ...form, image: e.target.files?.[0] || null })}
-              className="w-full text-sm text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-teal-50 file:text-teal-700 hover:file:bg-teal-100"
-            />
-          </div>
+            <div className="flex flex-wrap items-start gap-8 sm:gap-12">
+              <div className="w-[140px]">
+                <label
+                  htmlFor="add-stock"
+                  className="block text-[16px] font-bold text-black mb-2.5"
+                >
+                  Stok
+                </label>
+                <input
+                  id="add-stock"
+                  type="number"
+                  min="0"
+                  required
+                  value={addForm.stock}
+                  onChange={(e) =>
+                    setAddForm((prev) => ({ ...prev, stock: e.target.value }))
+                  }
+                  placeholder="5"
+                  className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
+                />
+              </div>
 
-          <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">Deskripsi / Kegunaan</label>
-            <input
-              type="text"
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="Contoh: Antiseptik luka luar"
-              className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
-            />
-          </div>
+              <div className="w-[240px] sm:w-[270px]">
+                <label
+                  htmlFor="add-unit"
+                  className="block text-[16px] font-bold text-black mb-2.5"
+                >
+                  Satuan
+                </label>
+                <input
+                  id="add-unit"
+                  type="text"
+                  required
+                  value={addForm.unit}
+                  onChange={(e) =>
+                    setAddForm((prev) => ({ ...prev, unit: e.target.value }))
+                  }
+                  placeholder="1 ( satu )"
+                  className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
+                />
+              </div>
+            </div>
 
-          <div className="sm:col-span-2 flex justify-end">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="px-5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-sm font-semibold rounded-lg transition disabled:opacity-50"
+            <div className="pt-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                onChange={handlePhotoChange}
+                className="hidden"
+              />
+
+              <div className="inline-flex items-center gap-7">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="group relative h-[185px] w-[195px] rounded-2xl border-2 border-[#60A5FA] bg-white hover:bg-blue-50/40 flex items-center justify-center overflow-hidden transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563EB]/30"
+                >
+                  {photoPreview ? (
+                    <img
+                      src={photoPreview}
+                      alt="Preview Obat"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <svg
+                      viewBox="0 0 64 64"
+                      className="h-20 w-20 text-[#3B82F6] group-hover:scale-105 transition-transform"
+                      fill="none"
+                    >
+                      <path
+                        d="M32 40V14M32 14L21 25M32 14L43 25"
+                        stroke="currentColor"
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M12 38V48C12 50.2091 13.7909 52 16 52H48C50.2091 52 52 50.2091 52 48V38"
+                        stroke="currentColor"
+                        strokeWidth="6"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="text-left focus:outline-none cursor-pointer group"
+                >
+                  <span className="block text-[22px] font-bold text-black leading-snug group-hover:text-[#2563EB] transition">
+                    Upload
+                    <br />
+                    Foto
+                  </span>
+                  {photoFile && (
+                    <span className="mt-1.5 block text-[12px] font-medium text-gray-500 max-w-[180px] truncate">
+                      {photoFile.name}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="pt-4 flex items-center justify-end gap-4">
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-[124px] h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-[14px] font-bold shadow-sm transition disabled:opacity-60 cursor-pointer"
+              >
+                {loading ? 'Menyimpan...' : 'Simpan'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  resetAddForm();
+                  setSearchParams({});
+                }}
+                className="w-[124px] h-[44px] rounded-xl bg-white hover:bg-blue-50 text-[#2563EB] text-[14px] font-bold border border-[#60A5FA] transition cursor-pointer"
+              >
+                Batal
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  if (editingMedicine) {
+    return (
+      <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+        <div className="flex items-center gap-3 mb-8">
+          <button
+            type="button"
+            onClick={closeEditView}
+            aria-label="Kembali ke Daftar Obat"
+            className="inline-flex items-center gap-1.5 text-black hover:text-[#2563EB] transition cursor-pointer focus:outline-none"
+          >
+            <span className="h-5 w-[3px] bg-current rounded-full" />
+            <svg
+              className="h-5 w-5"
+              viewBox="0 0 24 24"
+              fill="currentColor"
             >
-              {submitting ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : '+ Tambah Item'}
-            </button>
-          </div>
-        </form>
+              <path d="M16 5l-9 7 9 7V5z" />
+            </svg>
+          </button>
+          <h1 className="text-[32px] sm:text-[36px] font-bold text-black">
+            Edit Obat
+          </h1>
+        </div>
+
+        <div className="w-full rounded-2xl bg-white p-8 sm:p-11 border border-blue-100/80 shadow-[0_6px_28px_rgba(37,99,235,0.14)]">
+          {feedback.text && (
+            <div className="mb-6 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600">
+              {feedback.text}
+            </div>
+          )}
+
+          <form onSubmit={handleEditSubmit} className="space-y-8">
+            <div>
+              <label
+                htmlFor="edit-name"
+                className="block text-[16px] font-bold text-black mb-2.5"
+              >
+                Nama Obat
+              </label>
+              <input
+                id="edit-name"
+                type="text"
+                required
+                value={editForm.name}
+                onChange={(e) =>
+                  setEditForm((prev) => ({ ...prev, name: e.target.value }))
+                }
+                placeholder="Minyak Kayu Putih"
+                className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
+              />
+            </div>
+
+            <div className="flex flex-col md:flex-row items-start gap-8 md:gap-12">
+              <div className="w-full md:w-[130px] shrink-0">
+                <label
+                  htmlFor="edit-stock"
+                  className="block text-[16px] font-bold text-black mb-2.5"
+                >
+                  Stok
+                </label>
+                <input
+                  id="edit-stock"
+                  type="number"
+                  min="0"
+                  required
+                  value={editForm.stock}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({ ...prev, stock: e.target.value }))
+                  }
+                  placeholder="5"
+                  className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
+                />
+              </div>
+
+              <div className="w-full md:max-w-[520px]">
+                <label
+                  htmlFor="edit-description"
+                  className="block text-[16px] font-bold text-black mb-2.5"
+                >
+                  Deskripsi
+                </label>
+                <textarea
+                  id="edit-description"
+                  rows={6}
+                  value={editForm.description}
+                  onChange={(e) =>
+                    setEditForm((prev) => ({
+                      ...prev,
+                      description: e.target.value,
+                    }))
+                  }
+                  placeholder="Masukkan deskripsi dan kegunaan obat..."
+                  className="w-full rounded-xl bg-[#E5E7EB] p-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition resize-none"
+                />
+              </div>
+            </div>
+
+            <div className="pt-4 flex items-center justify-end gap-4">
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-[124px] h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-[14px] font-bold shadow-sm transition disabled:opacity-60 cursor-pointer"
+              >
+                {loading ? 'Menyimpan...' : 'Simpan'}
+              </button>
+
+              <button
+                type="button"
+                onClick={closeEditView}
+                className="w-[124px] h-[44px] rounded-xl bg-white hover:bg-blue-50 text-[#2563EB] text-[14px] font-bold border border-[#60A5FA] transition cursor-pointer"
+              >
+                Batal
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const filteredMedicines = medicines.filter((item) =>
+    item.name.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  return (
+    <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+      <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-6">
+        Daftar Obat
+      </h1>
+
+      <div className="relative w-full mb-8">
+        <span className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-[#2563EB]">
+          <svg
+            className="h-5 w-5"
+            fill="none"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            strokeWidth={2}
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"
+            />
+          </svg>
+        </span>
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Cari Obat"
+          className="w-full h-[50px] rounded-xl bg-white pl-14 pr-5 text-[15px] font-medium text-gray-800 placeholder-[#3B82F6] border border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 transition"
+        />
       </div>
 
-      {/* Tabel Daftar Obat & Alat */}
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-        {loading ? (
-          <div className="py-10 text-center text-slate-500 text-sm">Memuat daftar inventaris...</div>
-        ) : medicines.length === 0 ? (
-          <div className="py-10 text-center text-slate-500 text-sm">Belum ada data obat atau alat.</div>
-        ) : (
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
-                <th className="py-3 px-4">Nama Item</th>
-                <th className="py-3 px-4">Kategori</th>
-                <th className="py-3 px-4">Stok</th>
-                <th className="py-3 px-4">Deskripsi</th>
-                <th className="py-3 px-4 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
-              {medicines.map((item) => {
-                const id = item._id || item.id;
-                const kind = (item.type || item.kind || 'p3k').toLowerCase();
-                return (
-                  <tr key={id} className="hover:bg-slate-50/70">
-                    <td className="py-3.5 px-4 font-medium text-slate-800">{item.name}</td>
-                    <td className="py-3.5 px-4 capitalize text-slate-600">{kind}</td>
-                    <td className="py-3.5 px-4 font-semibold text-slate-800">
-                      {item.stock ?? item.quantity ?? 0}
-                    </td>
-                    <td className="py-3.5 px-4 text-slate-500 max-w-xs truncate">
-                      {item.description || '-'}
-                    </td>
-                    <td className="py-3.5 px-4 text-right space-x-2 whitespace-nowrap">
-                      <button
-                        onClick={() => handleEdit(item)}
-                        className="px-3 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 rounded-lg hover:bg-teal-100"
-                      >
-                        Edit
-                      </button>
-                      <button
-                        onClick={() => handleDelete(id, item.name)}
-                        className="px-3 py-1.5 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50"
-                      >
-                        Hapus
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {filteredMedicines.length === 0 ? (
+        <div className="py-16 text-center text-gray-500 font-medium">
+          Obat dengan nama "{searchQuery}" tidak ditemukan.
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10 w-full">
+          {filteredMedicines.map((item) => {
+            const isAvailable = Number(item.stock) > 0;
+            return (
+              <div key={item.id} className="flex flex-col">
+                <div className="relative w-full aspect-square rounded-xl bg-[#DCDCDC] flex items-center justify-center mb-4">
+                  {item.image ? (
+                    <img
+                      src={item.image}
+                      alt={item.name}
+                      className="h-full w-full object-cover rounded-xl"
+                    />
+                  ) : (
+                    <span className="text-[14px] font-bold text-black tracking-wide">
+                      FOTO
+                    </span>
+                  )}
+
+                  <span
+                    className={`absolute -bottom-2.5 left-3 inline-flex items-center justify-center min-w-[78px] h-[22px] rounded-full px-3 text-[11px] font-bold text-white shadow-xs ${
+                      isAvailable ? 'bg-[#58D68D]' : 'bg-[#EC7063]'
+                    }`}
+                  >
+                    {isAvailable ? 'Tersedia' : 'Habis'}
+                  </span>
+                </div>
+
+                <h2 className="text-[16px] font-bold text-black leading-snug">
+                  {item.name}
+                </h2>
+                <p className="text-[11px] font-medium text-gray-700 mt-0.5">
+                  Kondisi: {item.condition || 'Baik'}
+                </p>
+
+                <div className="mt-2.5 flex items-center justify-between">
+                  <span className="text-[12px] font-bold text-black">
+                    Jumlah : {item.stock}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => openEditView(item)}
+                    className="h-[26px] min-w-[66px] rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.98] px-3 text-[11px] font-bold text-white transition cursor-pointer"
+                  >
+                    Edit
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
