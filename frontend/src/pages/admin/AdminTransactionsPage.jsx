@@ -1,25 +1,183 @@
-import { useState, useEffect } from 'react';
-import transaksiService from '../../services/transaksiService';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import api from '../../services/api';
+
+const FALLBACK_SUBMISSIONS = [
+  {
+    id: 1,
+    nama: 'Putri',
+    nim: '250000000',
+    kelas: 'TMD 3B',
+    tanggal: '12/02/26',
+    obat: 'Bodrek',
+    jumlah: 1,
+    alasan: 'Sakit kepala setelah praktikum di lab.',
+    status: 'Menunggu',
+    foto: null,
+  },
+  {
+    id: 2,
+    nama: 'Putri',
+    nim: '250000000',
+    kelas: 'TMD 3B',
+    tanggal: '12/02/26',
+    obat: 'Minyak Kayu Putih',
+    jumlah: 1,
+    alasan: 'Masuk angin dan pusing.',
+    status: 'Selesai',
+    foto: null,
+  },
+  {
+    id: 3,
+    nama: 'Putri',
+    nim: '250000000',
+    kelas: 'TMD 3B',
+    tanggal: '12/02/26',
+    obat: 'Promag',
+    jumlah: 2,
+    alasan: 'Nyeri lambung / maag.',
+    status: 'Selesai',
+    foto: null,
+  },
+  {
+    id: 4,
+    nama: 'Putri',
+    nim: '250000000',
+    kelas: 'TMD 3B',
+    tanggal: '12/02/26',
+    obat: 'Minyak Kayu Putih',
+    jumlah: 1,
+    alasan: 'Pusing dan mual.',
+    status: 'Menunggu',
+    foto: null,
+  },
+  {
+    id: 5,
+    nama: 'Putri',
+    nim: '250000000',
+    kelas: 'TMD 3B',
+    tanggal: '12/02/26',
+    obat: 'Minyak Kayu Putih',
+    jumlah: 1,
+    alasan: 'Keperluan P3K pribadi.',
+    status: 'Batal',
+    foto: null,
+  },
+];
+
+const FALLBACK_RETURNS = [
+  {
+    id: 101,
+    nama: 'Putri',
+    nim: '250000000',
+    tanggal: '12/02/26',
+    obat: 'Bodrek',
+    jumlah: 1,
+    kondisi: 'Kemasan masih tersegel rapi dan dalam kondisi baik.',
+    status: 'Dipinjam',
+    foto: null,
+  },
+  {
+    id: 102,
+    nama: 'Putri',
+    nim: '250000000',
+    tanggal: '12/02/26',
+    obat: 'Minyak Kayu Putih',
+    jumlah: 1,
+    kondisi: 'Botol utuh, isi masih tersisa setengah, tutup rapat.',
+    status: 'Selesai',
+    foto: null,
+  },
+  {
+    id: 103,
+    nama: 'Putri',
+    nim: '250000000',
+    tanggal: '12/02/26',
+    obat: 'Promag',
+    jumlah: 1,
+    kondisi: 'Strip obat utuh dan tidak rusak.',
+    status: 'Selesai',
+    foto: null,
+  },
+  {
+    id: 104,
+    nama: 'Putri',
+    nim: '250000000',
+    tanggal: '12/02/26',
+    obat: 'Minyak Kayu Putih',
+    jumlah: 1,
+    kondisi: 'Botol dalam kondisi baik tanpa kebocoran.',
+    status: 'Dipinjam',
+    foto: null,
+  },
+  {
+    id: 105,
+    nama: 'Putri',
+    nim: '250000000',
+    tanggal: '12/02/26',
+    obat: 'Minyak Kayu Putih',
+    jumlah: 1,
+    kondisi: 'Belum diserahkan kembali ke ruang UKS.',
+    status: 'Belum dikembalikan',
+    foto: null,
+  },
+];
 
 export default function AdminTransactionsPage() {
-  const [transactions, setTransactions] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [actionLoading, setActionLoading] = useState('');
-  const [feedback, setFeedback] = useState({ type: '', message: '' });
+  const [searchParams] = useSearchParams();
+  const isReturnsTab = searchParams.get('tab') === 'returns';
+
+  const [submissions, setSubmissions] = useState(FALLBACK_SUBMISSIONS);
+  const [returnsList, setReturnsList] = useState(FALLBACK_RETURNS);
+
+  const [selectedSubmission, setSelectedSubmission] = useState(null);
+  const [selectedReturn, setSelectedReturn] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const formatDate = (rawDate) => {
+    if (!rawDate) return '12/02/26';
+    const d = new Date(rawDate);
+    if (Number.isNaN(d.getTime())) return rawDate;
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yy = String(d.getFullYear()).slice(-2);
+    return `${dd}/${mm}/${yy}`;
+  };
 
   const fetchTransactions = async () => {
-    setLoading(true);
     try {
-      const res = await transaksiService.getAll();
-      const list = res.transactions || res.data || res;
-      setTransactions(Array.isArray(list) ? list : []);
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: err.response?.data?.message || 'Gagal memuat daftar transaksi.',
-      });
-    } finally {
-      setLoading(false);
+      const res = await api.get('/transactions');
+      const list = res.data?.data || res.data;
+      if (Array.isArray(list) && list.length > 0) {
+        const mappedSubmissions = list.map((item, idx) => ({
+          id: item.id || idx + 1,
+          nama: item.user?.name || item.user?.username || 'Putri',
+          nim: item.user?.nim || '250000000',
+          kelas: item.user?.kelas || item.kelas || 'TMD 3B',
+          tanggal: formatDate(item.created_at || item.date),
+          obat: item.medicine?.name || 'Paracetamol',
+          jumlah: item.quantity || item.jumlah || 1,
+          alasan: item.reason || item.alasan || '-',
+          status: item.status || 'Menunggu',
+          foto: item.medicine?.image_url || item.medicine?.image || null,
+        }));
+        setSubmissions(mappedSubmissions);
+
+        const mappedReturns = list.map((item, idx) => ({
+          id: item.id || idx + 100,
+          nama: item.user?.name || item.user?.username || 'Putri',
+          nim: item.user?.nim || '250000000',
+          tanggal: formatDate(item.return_date || item.created_at),
+          obat: item.medicine?.name || 'Paracetamol',
+          jumlah: item.quantity || item.jumlah || 1,
+          kondisi: item.condition || item.notes || 'Kondisi baik dan lengkap.',
+          status: item.return_status || 'Dipinjam',
+          foto: item.medicine?.image_url || item.medicine?.image || null,
+        }));
+        setReturnsList(mappedReturns);
+      }
+    } catch {
+      //
     }
   };
 
@@ -27,155 +185,481 @@ export default function AdminTransactionsPage() {
     fetchTransactions();
   }, []);
 
-  const handleAction = async (id, action) => {
-    setActionLoading(id);
-    setFeedback({ type: '', message: '' });
+  useEffect(() => {
+    setSelectedSubmission(null);
+    setSelectedReturn(null);
+  }, [isReturnsTab]);
+
+  const handleSubmissionDecision = async (decision) => {
+    if (!selectedSubmission) return;
+    setLoading(true);
+    const nextStatus = decision === 'approve' ? 'Selesai' : 'Batal';
+
     try {
-      if (action === 'approve') {
-        await transaksiService.approve(id);
-        setFeedback({ type: 'success', message: 'Permintaan berhasil disetujui.' });
-      } else if (action === 'reject') {
-        await transaksiService.reject(id);
-        setFeedback({ type: 'success', message: 'Permintaan berhasil ditolak.' });
-      } else if (action === 'return') {
-        await transaksiService.completeReturn(id);
-        setFeedback({ type: 'success', message: 'Pengembalian alat dikonfirmasi selesai.' });
-      }
-      fetchTransactions();
-    } catch (err) {
-      setFeedback({
-        type: 'error',
-        message: err.response?.data?.message || 'Gagal memproses aksi transaksi.',
+      await api.put(`/transactions/${selectedSubmission.id}`, {
+        status: decision === 'approve' ? 'approved' : 'rejected',
       });
+      await fetchTransactions();
+    } catch {
+      setSubmissions((prev) =>
+        prev.map((item) =>
+          item.id === selectedSubmission.id
+            ? { ...item, status: nextStatus }
+            : item
+        )
+      );
     } finally {
-      setActionLoading('');
+      setLoading(false);
+      setSelectedSubmission(null);
     }
   };
 
-  const statusBadge = (status = '') => {
-    const s = status.toLowerCase();
-    if (s.includes('pending') || s.includes('menunggu')) return 'bg-amber-100 text-amber-700';
-    if (s.includes('approved') || s.includes('dipinjam') || s.includes('disetujui')) return 'bg-blue-100 text-blue-700';
-    if (s.includes('return') || s.includes('kembali')) return 'bg-purple-100 text-purple-700';
-    if (s.includes('done') || s.includes('selesai') || s.includes('returned')) return 'bg-emerald-100 text-emerald-700';
-    if (s.includes('cancel') || s.includes('reject') || s.includes('batal') || s.includes('tolak')) return 'bg-red-100 text-red-700';
-    return 'bg-slate-100 text-slate-700';
+  const handleReturnDecision = async (decision) => {
+    if (!selectedReturn) return;
+    setLoading(true);
+    const nextStatus =
+      decision === 'approve' ? 'Selesai' : 'Belum dikembalikan';
+
+    try {
+      await api.put(`/transactions/${selectedReturn.id}/return`, {
+        status: decision === 'approve' ? 'returned' : 'unreturned',
+      });
+      await fetchTransactions();
+    } catch {
+      setReturnsList((prev) =>
+        prev.map((item) =>
+          item.id === selectedReturn.id ? { ...item, status: nextStatus } : item
+        )
+      );
+    } finally {
+      setLoading(false);
+      setSelectedReturn(null);
+    }
   };
 
-  return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">Kelola Transaksi & Peminjaman</h1>
-        <p className="text-sm text-slate-500">
-          Verifikasi pengambilan obat P3K, peminjaman alat medis, dan konfirmasi pengembalian.
-        </p>
-      </div>
+  const renderSubmissionBadge = (status) => {
+    const normalized = String(status).toLowerCase();
+    if (
+      normalized === 'selesai' ||
+      normalized === 'approved' ||
+      normalized === 'disetujui'
+    ) {
+      return (
+        <span className="inline-flex items-center justify-center w-[132px] h-[34px] rounded-md bg-[#98F591] text-[#15803D] text-[13px] font-bold">
+          Selesai
+        </span>
+      );
+    }
+    if (
+      normalized === 'batal' ||
+      normalized === 'rejected' ||
+      normalized === 'ditolak'
+    ) {
+      return (
+        <span className="inline-flex items-center justify-center w-[132px] h-[34px] rounded-md bg-[#FCA5A5] text-[#DC2626] text-[13px] font-bold">
+          Batal
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center justify-center w-[132px] h-[34px] rounded-md bg-[#FDE09B] text-[#D97706] text-[13px] font-bold">
+        Menunggu
+      </span>
+    );
+  };
 
-      {feedback.message && (
-        <div
-          className={`p-3 rounded-lg text-sm border ${
-            feedback.type === 'success'
-              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-              : 'bg-red-50 text-red-600 border-red-200'
-          }`}
-        >
-          {feedback.message}
+  const renderReturnBadge = (status) => {
+    const normalized = String(status).toLowerCase();
+    if (normalized === 'selesai' || normalized === 'returned') {
+      return (
+        <span className="inline-flex items-center justify-center w-[136px] h-[36px] rounded-md bg-[#98F591] text-[#15803D] text-[13px] font-bold">
+          Selesai
+        </span>
+      );
+    }
+    if (
+      normalized === 'belum dikembalikan' ||
+      normalized === 'unreturned' ||
+      normalized === 'batal'
+    ) {
+      return (
+        <span className="inline-flex items-center justify-center w-[136px] min-h-[38px] px-2 py-1 rounded-md bg-[#FCA5A5] text-[#DC2626] text-[12px] font-bold leading-tight text-center">
+          Belum
+          <br />
+          dikembalikan
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center justify-center w-[136px] h-[36px] rounded-md bg-[#FDE09B] text-[#D97706] text-[13px] font-bold">
+        Dipinjam
+      </span>
+    );
+  };
+
+  if (!isReturnsTab && selectedSubmission) {
+    return (
+      <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+        <div className="mb-7">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSelectedSubmission(null)}
+              aria-label="Kembali ke Daftar Pengajuan"
+              className="inline-flex items-center gap-1.5 text-black hover:text-[#2563EB] transition cursor-pointer focus:outline-none"
+            >
+              <span className="h-5 w-[3px] bg-current rounded-full" />
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M16 5l-9 7 9 7V5z" />
+              </svg>
+            </button>
+            <h1 className="text-[32px] sm:text-[36px] font-bold text-black">
+              Detail Pengajuan
+            </h1>
+          </div>
+          <p className="text-[18px] font-bold text-black mt-1 pl-7">
+            Daftar Pengajuan
+          </p>
         </div>
-      )}
 
-      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
-        {loading ? (
-          <div className="py-12 text-center text-slate-500 text-sm">Memuat transaksi...</div>
-        ) : transactions.length === 0 ? (
-          <div className="py-12 text-center text-slate-500 text-sm">Belum ada transaksi masuk.</div>
-        ) : (
-          <table className="w-full text-left border-collapse">
+        <div className="w-full rounded-2xl bg-white p-8 sm:p-11 border border-blue-100/80 shadow-[0_6px_28px_rgba(37,99,235,0.14)]">
+          <div className="flex flex-wrap items-center gap-7 sm:gap-9 mb-8">
+            <div className="h-[118px] w-[118px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0 overflow-hidden">
+              {selectedSubmission.foto ? (
+                <img
+                  src={selectedSubmission.foto}
+                  alt={selectedSubmission.obat}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-[13px] font-bold text-black">FOTO</span>
+              )}
+            </div>
+            <h2 className="text-[28px] sm:text-[32px] font-bold text-[#2563EB]">
+              {selectedSubmission.obat}
+            </h2>
+          </div>
+
+          <div className="mb-6">
+            <label className="block text-[16px] font-bold text-black mb-2">
+              Nama &amp; NIM
+            </label>
+            <div className="w-full min-h-[44px] rounded-xl bg-[#E5E7EB] px-4 py-2.5 text-[14px] font-medium text-gray-800 flex items-center">
+              {selectedSubmission.nama} - {selectedSubmission.nim}
+            </div>
+          </div>
+
+          <div className="mb-6">
+            <label className="block text-[16px] font-bold text-black mb-2">
+              Kelas
+            </label>
+            <div className="w-full min-h-[44px] rounded-xl bg-[#E5E7EB] px-4 py-2.5 text-[14px] font-medium text-gray-800 flex items-center">
+              {selectedSubmission.kelas}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-start gap-8 sm:gap-10 mb-8">
+            <div>
+              <label className="block text-[16px] font-bold text-black mb-2">
+                Jumlah
+              </label>
+              <div className="h-[72px] w-[76px] rounded-xl bg-[#E5E7EB] flex items-center justify-center text-[18px] font-bold text-gray-800">
+                {selectedSubmission.jumlah}
+              </div>
+            </div>
+
+            <div className="flex-1 min-w-[240px] max-w-[340px]">
+              <label className="block text-[16px] font-bold text-black mb-2">
+                Alasan
+              </label>
+              <div className="min-h-[72px] w-full rounded-xl bg-[#E5E7EB] p-3.5 text-[14px] font-medium text-gray-800">
+                {selectedSubmission.alasan}
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2 flex items-center justify-end gap-4">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleSubmissionDecision('approve')}
+              className="w-[124px] h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-[14px] font-bold shadow-sm transition disabled:opacity-60 cursor-pointer"
+            >
+              Setuju
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleSubmissionDecision('reject')}
+              className="w-[124px] h-[44px] rounded-xl bg-white hover:bg-blue-50 text-[#2563EB] text-[14px] font-bold border border-[#60A5FA] transition disabled:opacity-60 cursor-pointer"
+            >
+              Tidak
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isReturnsTab && selectedReturn) {
+    return (
+      <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+        <div className="mb-7">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setSelectedReturn(null)}
+              aria-label="Kembali ke Detail Pengembalian"
+              className="inline-flex items-center gap-1.5 text-black hover:text-[#2563EB] transition cursor-pointer focus:outline-none"
+            >
+              <span className="h-5 w-[3px] bg-current rounded-full" />
+              <svg className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M16 5l-9 7 9 7V5z" />
+              </svg>
+            </button>
+            <h1 className="text-[32px] sm:text-[36px] font-bold text-black">
+              Edit Detail Pengambilan
+            </h1>
+          </div>
+          <p className="text-[18px] font-bold text-black mt-1 pl-7">
+            Detail Pengembalian
+          </p>
+        </div>
+
+        <div className="w-full rounded-2xl bg-white p-8 sm:p-11 border border-blue-100/80 shadow-[0_6px_28px_rgba(37,99,235,0.14)]">
+          <div className="flex flex-wrap items-center gap-7 sm:gap-9 mb-8">
+            <div className="h-[118px] w-[118px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0 overflow-hidden">
+              {selectedReturn.foto ? (
+                <img
+                  src={selectedReturn.foto}
+                  alt={selectedReturn.obat}
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <span className="text-[13px] font-bold text-black">FOTO</span>
+              )}
+            </div>
+            <h2 className="text-[28px] sm:text-[32px] font-bold text-[#2563EB]">
+              {selectedReturn.obat}
+            </h2>
+          </div>
+
+          <div className="mb-6">
+            <label className="block text-[16px] font-bold text-black mb-2">
+              Nama &amp; NIM
+            </label>
+            <div className="w-full min-h-[44px] rounded-xl bg-[#E5E7EB] px-4 py-2.5 text-[14px] font-medium text-gray-800 flex items-center">
+              {selectedReturn.nama} - {selectedReturn.nim}
+            </div>
+          </div>
+
+          <div className="flex flex-col md:flex-row items-start gap-8 md:gap-10 mb-8">
+            <div className="w-full md:max-w-[500px]">
+              <label
+                htmlFor="return-condition"
+                className="block text-[16px] font-bold text-black mb-2"
+              >
+                Kondisi
+              </label>
+              <textarea
+                id="return-condition"
+                rows={4}
+                value={selectedReturn.kondisi}
+                onChange={(e) =>
+                  setSelectedReturn((prev) => ({
+                    ...prev,
+                    kondisi: e.target.value,
+                  }))
+                }
+                className="w-full rounded-xl bg-[#E5E7EB] p-4 text-[14px] font-medium text-gray-800 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition resize-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[16px] font-bold text-black mb-2">
+                Jumlah
+              </label>
+              <div className="h-[88px] w-[82px] rounded-xl bg-[#E5E7EB] flex items-center justify-center text-[18px] font-bold text-gray-800">
+                {selectedReturn.jumlah}
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2 flex items-center justify-end gap-4">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleReturnDecision('approve')}
+              className="w-[124px] h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-[14px] font-bold shadow-sm transition disabled:opacity-60 cursor-pointer"
+            >
+              Setuju
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => handleReturnDecision('reject')}
+              className="w-[124px] h-[44px] rounded-xl bg-white hover:bg-blue-50 text-[#2563EB] text-[14px] font-bold border border-[#60A5FA] transition disabled:opacity-60 cursor-pointer"
+            >
+              Tidak
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isReturnsTab) {
+    return (
+      <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+        <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-7">
+          Detail Pengembalian
+        </h1>
+
+        <div className="w-full overflow-x-auto">
+          <table className="w-full border-collapse text-center">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-600 uppercase">
-                <th className="py-3 px-4">Mahasiswa</th>
-                <th className="py-3 px-4">Item & Jumlah</th>
-                <th className="py-3 px-4">Jenis</th>
-                <th className="py-3 px-4">Keperluan</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Aksi</th>
+              <tr className="bg-[#2563EB] text-white text-[15px] font-bold">
+                <th className="w-[30%] py-4 px-6 rounded-l-xl text-center">
+                  Mahasiswa
+                </th>
+                <th className="w-[18%] py-4 px-4 text-center">Tanggal</th>
+                <th className="w-[24%] py-4 px-4 text-center">Obat</th>
+                <th className="w-[20%] py-4 px-4 text-center">Status</th>
+                <th className="w-[8%] py-4 px-6 rounded-r-xl text-center">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-white" />
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-sm">
-              {transactions.map((trx) => {
-                const id = trx._id || trx.id;
-                const status = (trx.status || '').toLowerCase();
-                const kind = (trx.type || trx.kind || 'p3k').toLowerCase();
-                const isPending = status === 'pending' || status === 'menunggu';
-                const canReturn =
-                  kind === 'pinjam' &&
-                  (status === 'approved' ||
-                    status === 'dipinjam' ||
-                    status === 'disetujui' ||
-                    status === 'returning' ||
-                    status === 'return_requested');
-
-                return (
-                  <tr key={id} className="hover:bg-slate-50/70">
-                    <td className="py-3.5 px-4">
-                      <p className="font-medium text-slate-800">
-                        {trx.user?.name || trx.studentName || 'Mahasiswa'}
-                      </p>
-                      <p className="text-xs text-slate-500">{trx.user?.nim || ''}</p>
-                    </td>
-                    <td className="py-3.5 px-4 font-medium text-slate-800">
-                      {trx.medicine?.name || trx.medicineName || 'Item'} ({trx.quantity || 1}x)
-                    </td>
-                    <td className="py-3.5 px-4 capitalize text-slate-600">{kind}</td>
-                    <td className="py-3.5 px-4 text-slate-500 max-w-xs truncate">
-                      {trx.notes || '-'}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${statusBadge(
-                          trx.status
-                        )}`}
+            <tbody>
+              {returnsList.map((row) => (
+                <tr
+                  key={row.id}
+                  className="text-[15px] font-bold text-gray-900 hover:bg-blue-50/40 transition"
+                >
+                  <td className="py-4 px-6">
+                    <div className="inline-flex items-center gap-4 text-left">
+                      <div className="h-[64px] w-[64px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0">
+                        <span className="text-[11px] font-bold text-black">
+                          FOTO
+                        </span>
+                      </div>
+                      <div>
+                        <div className="text-[16px] font-bold text-black leading-tight">
+                          {row.nama}
+                        </div>
+                        <div className="text-[13px] font-semibold text-gray-800 mt-0.5">
+                          {row.nim}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="py-4 px-4 text-center font-bold text-gray-900">
+                    {row.tanggal}
+                  </td>
+                  <td className="py-4 px-4 text-center font-bold text-gray-900">
+                    {row.obat}
+                  </td>
+                  <td className="py-4 px-4 text-center">
+                    {renderReturnBadge(row.status)}
+                  </td>
+                  <td className="py-4 px-6 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedReturn(row)}
+                      title="Edit Detail Pengambilan"
+                      className="inline-flex items-center justify-center p-2 text-[#2563EB] hover:bg-blue-100/70 rounded-lg transition cursor-pointer"
+                    >
+                      <svg
+                        className="h-4 w-4"
+                        viewBox="0 0 24 24"
+                        fill="currentColor"
                       >
-                        {trx.status || 'pending'}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right space-x-2 whitespace-nowrap">
-                      {isPending && (
-                        <>
-                          <button
-                            disabled={actionLoading === id}
-                            onClick={() => handleAction(id, 'approve')}
-                            className="px-3 py-1.5 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 disabled:opacity-50"
-                          >
-                            Setujui
-                          </button>
-                          <button
-                            disabled={actionLoading === id}
-                            onClick={() => handleAction(id, 'reject')}
-                            className="px-3 py-1.5 text-xs font-semibold text-red-600 border border-red-200 rounded-lg hover:bg-red-50 disabled:opacity-50"
-                          >
-                            Tolak
-                          </button>
-                        </>
-                      )}
-                      {canReturn && (
-                        <button
-                          disabled={actionLoading === id}
-                          onClick={() => handleAction(id, 'return')}
-                          className="px-3 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50"
-                        >
-                          Konfirmasi Kembali
-                        </button>
-                      )}
-                      {!isPending && !canReturn && (
-                        <span className="text-xs text-slate-400">-</span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
+                        <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 000-1.42l-2.34-2.34a1.003 1.003 0 00-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z" />
+                      </svg>
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
-        )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+      <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-7">
+        Daftar Pengajuan
+      </h1>
+
+      <div className="w-full overflow-x-auto">
+        <table className="w-full border-collapse text-center">
+          <thead>
+            <tr className="bg-[#2563EB] text-white text-[15px] font-bold">
+              <th className="w-[30%] py-4 px-6 rounded-l-xl text-center">
+                Mahasiswa
+              </th>
+              <th className="w-[18%] py-4 px-4 text-center">Tanggal</th>
+              <th className="w-[24%] py-4 px-4 text-center">Obat</th>
+              <th className="w-[20%] py-4 px-4 text-center">Status</th>
+              <th className="w-[8%] py-4 px-6 rounded-r-xl text-center">
+                <span className="inline-block h-2.5 w-2.5 rounded-full bg-white" />
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {submissions.map((row) => (
+              <tr
+                key={row.id}
+                className="text-[15px] font-bold text-gray-900 hover:bg-blue-50/40 transition"
+              >
+                <td className="py-4 px-6">
+                  <div className="inline-flex items-center gap-4 text-left">
+                    <div className="h-[64px] w-[64px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0">
+                      <span className="text-[11px] font-bold text-black">
+                        FOTO
+                      </span>
+                    </div>
+                    <div>
+                      <div className="text-[16px] font-bold text-black leading-tight">
+                        {row.nama}
+                      </div>
+                      <div className="text-[13px] font-semibold text-gray-800 mt-0.5">
+                        {row.nim}
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td className="py-4 px-4 text-center font-bold text-gray-900">
+                  {row.tanggal}
+                </td>
+                <td className="py-4 px-4 text-center font-bold text-gray-900">
+                  {row.obat}
+                </td>
+                <td className="py-4 px-4 text-center">
+                  {renderSubmissionBadge(row.status)}
+                </td>
+                <td className="py-4 px-6 text-center">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSubmission(row)}
+                    title="Lihat Detail Pengajuan"
+                    className="inline-flex items-center justify-center p-2 text-[#2563EB] hover:bg-blue-100/70 rounded-lg transition cursor-pointer"
+                  >
+                    <svg
+                      className="h-4 w-4"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 000-1.42l-2.34-2.34a1.003 1.003 0 00-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z" />
+                    </svg>
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </div>
   );
