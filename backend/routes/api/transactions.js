@@ -2,6 +2,7 @@ const router = require("express").Router();
 const db = require("../../db");
 const { requireLogin, requireRole } = require("../../middleware/auth");
 const { today, addDays, isDate, wrap, fail } = require("../../lib/util");
+const { notify } = require("../../lib/notify");
 
 const DAILY_QUOTA = parseInt(process.env.DAILY_QUOTA, 10) || 3;
 const MAX_LOAN_DAYS = parseInt(process.env.MAX_LOAN_DAYS, 10) || 7;
@@ -319,16 +320,12 @@ router.patch(
             : "Pengembalian dicatat. Barang rusak tidak dimasukkan kembali ke stok.";
       }
 
-      const { notify } = require("../../lib/notify");
-      // ...
       await notify(
         t.user_id,
         "Update pengajuan",
         `Pengajuan ${m.name}: ${msg}`,
         conn,
       );
-      await conn.commit();
-
       await conn.commit();
       res.json({ data: { message: msg } });
     } catch (e) {

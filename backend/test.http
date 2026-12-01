@@ -47,9 +47,12 @@ Content-Type: application/json
   "password": "Password123"
 }
 
+### Simpan Token Mahasiswa otomatis dari response di atas
 @mhsToken = {{loginMhs.response.body.data.token}}
 
 ### 8. Mahasiswa Ajukan Pengambilan Obat (Panadol id=1)
+# pickup_date otomatis besok (harus >= hari ini)
+# @name createTx
 POST http://localhost:3000/api/v1/transactions
 Authorization: Bearer {{mhsToken}}
 Content-Type: application/json
@@ -59,7 +62,7 @@ Content-Type: application/json
   "type": "ambil",
   "qty": 1,
   "reason": "Sakit kepala saat praktikum",
-  "pickup_date": "2026-11-26"
+  "pickup_date": "{{$localDatetime 'YYYY-MM-DD' 1 d}}"
 }
 
 ### 9. Mahasiswa Ajukan Donasi Obat
@@ -70,7 +73,7 @@ Content-Type: application/json
 {
   "medicine_name": "Promag",
   "qty": 5,
-  "expiry_date": "2027-08-01",
+  "expiry_date": "{{$localDatetime 'YYYY-MM-DD' 1 y}}",
   "condition_type": "baru",
   "condition_desc": "Masih tersegel utuh dalam strip"
 }
@@ -79,8 +82,8 @@ Content-Type: application/json
 GET http://localhost:3000/api/v1/transactions
 Authorization: Bearer {{adminToken}}
 
-### 11. Admin Setujui Transaksi id=1
-PATCH http://localhost:3000/api/v1/transactions/1/status
+### 11. Admin Setujui Transaksi yang baru dibuat di nomor 8
+PATCH http://localhost:3000/api/v1/transactions/{{createTx.response.body.data.id}}/status
 Authorization: Bearer {{adminToken}}
 Content-Type: application/json
 

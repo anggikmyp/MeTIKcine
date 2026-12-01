@@ -21,13 +21,10 @@ function requireLogin(req, res, next) {
   }
 }
 
+// Otomatis memastikan login dulu (isi req.user dari token), baru cek role.
+// Sebelumnya requireRole berdiri sendiri sehingga req.user selalu kosong -> 401 terus.
 function requireRole(...allowedRoles) {
-  return (req, res, next) => {
-    if (!req.user) {
-      return res.status(401).json({
-        error: { code: 'UNAUTHORIZED', message: 'Silakan login terlebih dahulu.' },
-      });
-    }
+  const checkRole = (req, res, next) => {
     if (!allowedRoles.includes(req.user.role)) {
       return res.status(403).json({
         error: { code: 'FORBIDDEN', message: 'Akses ditolak.' },
@@ -35,6 +32,7 @@ function requireRole(...allowedRoles) {
     }
     next();
   };
+  return [requireLogin, checkRole];
 }
 
 module.exports = { requireLogin, requireRole };
