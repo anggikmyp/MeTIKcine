@@ -11,8 +11,9 @@ Content-Type: application/json
   "password": "KataSandi123"
 }
 
-### Simpan Token Admin otomatis dari response di atas
+# Simpan token admin otomatis dari response di atas
 @adminToken = {{loginAdmin.response.body.data.token}}
+
 ### 3. Cek Profil Admin (/auth/me)
 GET http://localhost:3000/api/v1/auth/me
 Authorization: Bearer {{adminToken}}
@@ -47,6 +48,7 @@ Content-Type: application/json
   "password": "Password123"
 }
 
+# Simpan token mahasiswa otomatis dari response di atas
 @mhsToken = {{loginMhs.response.body.data.token}}
 
 ### 8. Mahasiswa Ajukan Pengambilan Obat (Panadol id=1)
@@ -55,7 +57,7 @@ Authorization: Bearer {{mhsToken}}
 Content-Type: application/json
 
 {
-  "medicine_id": 1,
+  "medicine id": 1,
   "type": "ambil",
   "qty": 1,
   "reason": "Sakit kepala saat praktikum",
