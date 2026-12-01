@@ -5,8 +5,7 @@ const { wrap } = require('../../lib/util');
 
 const LOW_STOCK = parseInt(process.env.LOW_STOCK, 10) || 5;
 
-router.use(requireRole('admin'));
-
+router.use('/admin', requireRole('admin'));
 // GET /api/v1/admin/dashboard
 router.get('/admin/dashboard', wrap(async (req, res) => {
   const [[stats]] = await db.query(

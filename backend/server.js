@@ -20,6 +20,7 @@ app.use('/api/v1', require('./routes/api/transactions'));
 // Aktifkan baris di bawah jika filenya sudah dibuat di routes/api/:
 app.use('/api/v1', require('./routes/api/donations'));
 app.use('/api/v1', require('./routes/api/admin'));
+app.use('/api/v1', require('./routes/api/notifications'));
 
 app.use((req, res) =>
   res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Endpoint tidak ditemukan.' } }));
