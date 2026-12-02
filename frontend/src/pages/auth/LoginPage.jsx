@@ -42,21 +42,24 @@ export default function LoginPage() {
       {/* Pendar cahaya biru & hijau lembut di belakang form sesuai Figma */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -z-0 h-[440px] w-[440px] rounded-full opacity-55 blur-3xl"
+        className="pointer-events-none absolute -z-0 h-[460px] w-[460px] rounded-full opacity-65 blur-3xl"
         style={{
           background:
-            'radial-gradient(circle at 35% 35%, rgba(59, 130, 246, 0.35), rgba(74, 222, 128, 0.25) 60%, rgba(255, 255, 255, 0) 80%)',
+            'radial-gradient(circle at 38% 38%, rgba(59, 130, 246, 0.34), rgba(74, 222, 128, 0.28) 58%, rgba(255, 255, 255, 0) 80%)',
         }}
       />
 
       <div className="relative z-10 w-full max-w-[540px] flex flex-col items-center">
-        {/* Logo MeTIKcine Asli dari Assets */}
+        {/* Logo MeTIKcine + Subtitle Politeknik Negeri Jakarta sesuai Figma */}
         <div className="flex flex-col items-center mb-10 select-none">
           <img
             src={logoMetikcine}
             alt="MeTIKcine Politeknik Negeri Jakarta"
             className="h-24 sm:h-28 w-auto object-contain"
           />
+          <p className="mt-1 text-[16px] sm:text-[17px] font-medium text-[#1D63DC] tracking-tight">
+            Politeknik Negeri Jakarta
+          </p>
         </div>
 
         {/* Pesan Error */}
@@ -83,7 +86,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="Masukan Email Anda"
-              className="w-full h-[54px] rounded-xl bg-white px-5 text-[15px] font-normal text-gray-800 placeholder-gray-400 shadow-[0_3px_14px_rgba(15,23,42,0.08)] border border-gray-100 focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+              className="w-full h-[54px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] font-normal text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
             />
           </div>
 
@@ -103,13 +106,13 @@ export default function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Masukan Password Disini"
-                className="w-full h-[54px] rounded-xl bg-white pl-5 pr-12 text-[15px] font-normal text-gray-800 placeholder-gray-400 shadow-[0_3px_14px_rgba(15,23,42,0.08)] border border-gray-100 focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+                className="w-full h-[54px] rounded-xl bg-[#EAEAEA]/90 pl-5 pr-12 text-[15px] font-normal text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-500 hover:text-gray-700 focus:outline-none"
+                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-800 focus:outline-none cursor-pointer"
               >
                 {showPassword ? (
                   <svg
@@ -165,7 +168,7 @@ export default function LoginPage() {
               Belum ada akun?{' '}
               <Link
                 to="/register"
-                className="font-bold text-[#1D63DC] hover:underline"
+                className="font-semibold text-gray-900 hover:underline"
               >
                 Daftar
               </Link>
