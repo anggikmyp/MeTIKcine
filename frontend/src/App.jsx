@@ -28,6 +28,7 @@ export default function App() {
         <Routes>
           {/* Rute Publik */}
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/login-mahasiswa" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
 
           {/* Rute Mahasiswa */}
