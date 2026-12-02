@@ -54,7 +54,7 @@ export default function AdminDashboard() {
           }
         }
       } catch {
-        // Tetap tampilkan data preview Figma saat backend belum aktif
+  
       }
     };
 
@@ -99,9 +99,7 @@ export default function AdminDashboard() {
         Dashboard
       </h1>
 
-      {/* 3 Kartu Statistik Full-Width */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-7 mb-11 w-full">
-        {/* Kartu 1: Total Mahasiswa */}
         <div className="h-[180px] rounded-2xl bg-[#2563EB] p-7 text-white flex flex-col justify-between shadow-sm">
           <div className="flex items-center justify-between pt-2">
             <span className="text-[42px] font-bold leading-none">
@@ -116,7 +114,6 @@ export default function AdminDashboard() {
           <p className="text-[17px] font-semibold">Total Mahasiswa</p>
         </div>
 
-        {/* Kartu 2: Total Obat */}
         <div className="h-[180px] rounded-2xl bg-[#3B82F6] p-7 text-white flex flex-col justify-between shadow-sm">
           <div className="flex items-center justify-between pt-2">
             <span className="text-[42px] font-bold leading-none">
@@ -141,7 +138,6 @@ export default function AdminDashboard() {
           <p className="text-[17px] font-semibold">Total Obat</p>
         </div>
 
-        {/* Kartu 3: Selesai */}
         <div className="h-[180px] rounded-2xl bg-[#58D6B9] p-7 text-white flex flex-col justify-between shadow-sm">
           <div className="flex items-center justify-between pt-2">
             <span className="text-[42px] font-bold leading-none">
@@ -167,7 +163,6 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* Tabel Pengajuan Full-Width Rata Tengah Semua Kolom */}
       <div className="w-full overflow-x-auto">
         <table className="w-full border-collapse text-center">
           <thead>

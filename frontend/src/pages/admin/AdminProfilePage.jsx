@@ -81,7 +81,6 @@ export default function AdminProfilePage() {
         )}
 
         <form onSubmit={handleSubmit}>
-          {/* Header Foto & Nama Admin */}
           <div className="flex flex-wrap items-center gap-7 sm:gap-9 mb-9">
             <div className="h-[130px] w-[130px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0 overflow-hidden">
               {photoPreview ? (
@@ -131,7 +130,6 @@ export default function AdminProfilePage() {
             </div>
           </div>
 
-          {/* Grid Input 2 Kolom: Nama, Email, No Telp, Jabatan */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6 mb-10">
             <div>
               <label
@@ -210,7 +208,6 @@ export default function AdminProfilePage() {
             </div>
           </div>
 
-          {/* Tombol Simpan & Batal di Kanan Bawah */}
           <div className="pt-2 flex items-center justify-end gap-4">
             <button
               type="submit"
