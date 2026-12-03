@@ -1,13 +1,13 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import logoMetikcine from '../../assets/LOGOMETIKCINE.png';
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import logoMetikcine from "../../assets/LOGOMETIKCINE.png";
 
 export default function LoginPage() {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   const { login } = useAuth();
@@ -15,19 +15,24 @@ export default function LoginPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError('');
+    setError("");
     setLoading(true);
     try {
-      const userData = await login({ email, password });
-      if (userData?.role === 'admin') {
-        navigate('/admin');
+      const userData = await login({
+        identifier: email.trim(),
+        password,
+      });
+      if (userData?.role === "admin") {
+        navigate("/admin");
       } else {
-        navigate('/dashboard');
+        navigate("/dashboard");
       }
     } catch (err) {
       setError(
-        err.response?.data?.message ||
-          'Login gagal. Periksa kembali email dan password Anda.'
+        err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          err.message ||
+          "Login gagal. Periksa kembali email dan password Anda.",
       );
     } finally {
       setLoading(false);
@@ -45,7 +50,7 @@ export default function LoginPage() {
         className="pointer-events-none absolute -z-0 h-[460px] w-[460px] rounded-full opacity-65 blur-3xl"
         style={{
           background:
-            'radial-gradient(circle at 38% 38%, rgba(59, 130, 246, 0.34), rgba(74, 222, 128, 0.28) 58%, rgba(255, 255, 255, 0) 80%)',
+            "radial-gradient(circle at 38% 38%, rgba(59, 130, 246, 0.34), rgba(74, 222, 128, 0.28) 58%, rgba(255, 255, 255, 0) 80%)",
         }}
       />
 
@@ -101,7 +106,7 @@ export default function LoginPage() {
             <div className="relative">
               <input
                 id="password"
-                type={showPassword ? 'text' : 'password'}
+                type={showPassword ? "text" : "password"}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -111,7 +116,9 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                aria-label={
+                  showPassword ? "Sembunyikan password" : "Lihat password"
+                }
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-800 focus:outline-none cursor-pointer"
               >
                 {showPassword ? (
@@ -161,11 +168,11 @@ export default function LoginPage() {
               disabled={loading}
               className="w-full max-w-[330px] h-[50px] rounded-xl bg-[#1D63DC] hover:bg-[#1752B8] active:scale-[0.99] text-white text-[18px] font-bold shadow-[0_6px_18px_rgba(29,99,220,0.28)] transition disabled:opacity-60 cursor-pointer"
             >
-              {loading ? 'Memproses...' : 'Login'}
+              {loading ? "Memproses..." : "Login"}
             </button>
 
             <p className="mt-3.5 text-[13px] font-normal text-gray-500">
-              Belum ada akun?{' '}
+              Belum ada akun?{" "}
               <Link
                 to="/register"
                 className="font-semibold text-gray-900 hover:underline"

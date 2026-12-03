@@ -3,34 +3,45 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 
+const API_ORIGIN =
+  import.meta.env.VITE_API_ORIGIN || 'http://localhost:3000';
+
+const resolveAvatarUrl = (avatar) => {
+  if (!avatar) return null;
+  if (avatar.startsWith('blob:') || avatar.startsWith('http')) return avatar;
+  return `${API_ORIGIN}${avatar.startsWith('/') ? '' : '/'}${avatar}`;
+};
+
 export default function AdminProfilePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
   const [formData, setFormData] = useState({
-    name: user?.username || user?.name || 'admin',
+    name: user?.name || user?.username || 'admin',
     email: user?.email || '',
     phone: user?.phone || user?.no_telp || '081234567890',
-    jabatan: user?.jabatan || user?.role || 'Admin UKS',
+    jabatan: user?.job_title || user?.jabatan || user?.role || 'Admin UKS',
   });
   const [photoFile, setPhotoFile] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(
-    user?.avatar || user?.photo || null
+    resolveAvatarUrl(user?.avatar || user?.photo)
   );
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (user) {
       setFormData((prev) => ({
-        name: user.username || user.name || prev.name,
+        name: user.name || user.username || prev.name,
         email: user.email || prev.email,
         phone: user.phone || user.no_telp || prev.phone,
-        jabatan: user.jabatan || user.role || prev.jabatan,
+        jabatan: user.job_title || user.jabatan || user.role || prev.jabatan,
       }));
-      if (user.avatar || user.photo) {
-        setPhotoPreview(user.avatar || user.photo);
+      const rawAvatar = user.avatar || user.photo;
+      if (rawAvatar) {
+        setPhotoPreview(resolveAvatarUrl(rawAvatar));
       }
     }
   }, [user]);
@@ -46,24 +57,62 @@ export default function AdminProfilePage() {
     e.preventDefault();
     setLoading(true);
     setFeedback('');
+    setError('');
 
     try {
-      const payload = new FormData();
-      payload.append('name', formData.name);
-      payload.append('email', formData.email);
-      payload.append('phone', formData.phone);
-      payload.append('jabatan', formData.jabatan);
-      if (photoFile) payload.append('avatar', photoFile);
+      let response;
+      if (photoFile) {
+        const payload = new FormData();
+        payload.append('name', formData.name);
+        payload.append('email', formData.email);
+        payload.append('phone', formData.phone);
+        payload.append('job_title', formData.jabatan);
+        payload.append('jabatan', formData.jabatan);
+        payload.append('avatar', photoFile);
 
-      await api.put('/auth/profile', payload, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-    } catch {
-      //
-    } finally {
-      setLoading(false);
+        response = await api.put('/auth/profile', payload);
+      } else {
+        response = await api.put('/auth/profile', {
+          name: formData.name,
+          email: formData.email,
+          phone: formData.phone,
+          job_title: formData.jabatan,
+          jabatan: formData.jabatan,
+        });
+      }
+
+      const serverUser =
+        response.data?.data?.user ||
+        response.data?.user ||
+        response.data?.data ||
+        {};
+
+      const mergedUser = {
+        ...user,
+        ...formData,
+        job_title: serverUser.job_title ?? formData.jabatan,
+        jabatan: serverUser.job_title ?? serverUser.jabatan ?? formData.jabatan,
+        ...serverUser,
+        role: serverUser.role || user?.role || 'admin',
+      };
+
+      localStorage.setItem('user', JSON.stringify(mergedUser));
+      setPhotoPreview(
+        resolveAvatarUrl(mergedUser.avatar || mergedUser.photo)
+      );
+      setPhotoFile(null);
+
       setFeedback('Profil berhasil diperbarui!');
       setTimeout(() => setFeedback(''), 2500);
+    } catch (err) {
+      const serverMessage =
+        err.response?.data?.error?.message ||
+        err.response?.data?.message ||
+        err.message ||
+        'Gagal memperbarui profil.';
+      setError(`${serverMessage} (Status: ${err.response?.status ?? 'Network'})`);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -77,6 +126,12 @@ export default function AdminProfilePage() {
         {feedback && (
           <div className="mb-6 rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-sm font-semibold text-emerald-700">
             {feedback}
+          </div>
+        )}
+
+        {error && (
+          <div className="mb-6 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm font-semibold text-red-600">
+            {error}
           </div>
         )}
 

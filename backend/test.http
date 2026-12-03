@@ -48,11 +48,7 @@ Content-Type: application/json
   "password": "Password123"
 }
 
-<<<<<<< HEAD
 ### Simpan Token Mahasiswa otomatis dari response di atas
-=======
-# Simpan token mahasiswa otomatis dari response di atas
->>>>>>> backend
 @mhsToken = {{loginMhs.response.body.data.token}}
 
 ### 8. Mahasiswa Ajukan Pengambilan Obat (Panadol id=1)

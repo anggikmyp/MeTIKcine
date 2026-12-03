@@ -1,9 +1,33 @@
 const router = require("express").Router();
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
+const multer = require("multer");
+const path = require("path");
+const fs = require("fs");
 const db = require("../../db");
 const { wrap, fail } = require("../../lib/util");
 const { requireLogin } = require("../../middleware/auth");
+
+const avatarDir = path.join(process.cwd(), "uploads", "avatars");
+fs.mkdirSync(avatarDir, { recursive: true });
+
+const avatarUpload = multer({
+  storage: multer.diskStorage({
+    destination: (req, file, cb) => cb(null, avatarDir),
+    filename: (req, file, cb) => {
+      const ext = path.extname(file.originalname).toLowerCase();
+      cb(null, `user-${req.user.id}-${Date.now()}${ext}`);
+    },
+  }),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    if (/^image\/(jpeg|jpg|png|webp|gif)$/i.test(file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error("Format file foto tidak didukung."));
+    }
+  },
+});
 
 // GET /api/v1/config
 router.get("/config", (req, res) => {
@@ -64,6 +88,10 @@ router.post(
       name: u.name,
       email: u.email,
       nim: u.nim,
+      phone: u.phone,
+      class_name: u.class_name,
+      job_title: u.job_title,
+      avatar: u.avatar || null,
       role: u.role,
     };
     const token = jwt.sign(user, process.env.JWT_SECRET, { expiresIn: "8h" });
@@ -95,15 +123,13 @@ router.post(
       errors.push("Format nomor telepon tidak valid.");
     if (pw.length < 8) errors.push("Kata sandi minimal 8 karakter.");
     if (errors.length) {
-      return res
-        .status(400)
-        .json({
-          error: {
-            code: "VALIDATION_ERROR",
-            message: errors[0],
-            details: errors,
-          },
-        });
+      return res.status(400).json({
+        error: {
+          code: "VALIDATION_ERROR",
+          message: errors[0],
+          details: errors,
+        },
+      });
     }
 
     const [dup] = await db.query(
@@ -129,7 +155,7 @@ router.get(
   requireLogin,
   wrap(async (req, res) => {
     const [[me]] = await db.query(
-      "SELECT id, name, email, nim, phone, class_name, job_title, role FROM db_mtc_users WHERE id = ?",
+      "SELECT id, name, email, nim, phone, class_name, job_title, avatar, role FROM db_mtc_users WHERE id = ?",
       [req.user.id],
     );
     res.json({ data: me });
@@ -140,20 +166,43 @@ router.get(
 router.put(
   "/auth/profile",
   requireLogin,
+  avatarUpload.single("avatar"),
   wrap(async (req, res) => {
     const name = (req.body.name || "").trim();
     const phone = (req.body.phone || "").trim() || null;
     const class_name = (req.body.class_name || "").trim() || null;
-    const job_title = (req.body.job_title || "").trim() || null;
+    const job_title =
+      (req.body.job_title ?? req.body.jabatan ?? "").trim() || null;
 
     if (!name) fail("Nama wajib diisi.");
 
-    await db.query(
-      "UPDATE db_mtc_users SET name = ?, phone = ?, class_name = ?, job_title = ? WHERE id = ?",
-      [name, phone, class_name, job_title, req.user.id],
+    const avatarUrl = req.file
+      ? `/uploads/avatars/${req.file.filename}`
+      : undefined;
+
+    if (avatarUrl) {
+      await db.query(
+        "UPDATE db_mtc_users SET name = ?, phone = ?, class_name = ?, job_title = ?, avatar = ? WHERE id = ?",
+        [name, phone, class_name, job_title, avatarUrl, req.user.id],
+      );
+    } else {
+      await db.query(
+        "UPDATE db_mtc_users SET name = ?, phone = ?, class_name = ?, job_title = ? WHERE id = ?",
+        [name, phone, class_name, job_title, req.user.id],
+      );
+    }
+
+    const [[updatedUser]] = await db.query(
+      "SELECT id, name, email, nim, phone, class_name, job_title, avatar, role FROM db_mtc_users WHERE id = ?",
+      [req.user.id],
     );
 
-    res.json({ data: { message: "Profil berhasil diperbarui." } });
+    res.json({
+      data: {
+        message: "Profil berhasil diperbarui.",
+        user: updatedUser,
+      },
+    });
   }),
 );
 
