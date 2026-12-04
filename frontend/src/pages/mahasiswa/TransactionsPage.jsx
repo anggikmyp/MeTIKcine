@@ -118,9 +118,9 @@ export default function TransactionsPage() {
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {transactions.map((trx) => {
-                const id = trx._id || trx.id;
+                const id = trx.id || trx._id;
                 const status = (trx.status || '').toLowerCase();
-                const kind = (trx.type || trx.kind || 'p3k').toLowerCase();
+                const kind = (trx.type || trx.medicine_type || 'sekali_pakai').toLowerCase();
                 const isPending = status === 'pending' || status === 'menunggu';
                 const isBorrowed =
                   kind === 'pinjam' &&
@@ -129,9 +129,11 @@ export default function TransactionsPage() {
                 return (
                   <tr key={id} className="hover:bg-slate-50/70">
                     <td className="py-3.5 px-4 font-medium text-slate-800">
-                      {trx.medicine?.name || trx.medicineName || 'Item Medis'}
+                      {trx.medicine_name || trx.medicine?.name || trx.medicineName || 'Item Medis'}
                     </td>
-                    <td className="py-3.5 px-4 capitalize text-slate-600">{kind}</td>
+                    <td className="py-3.5 px-4 capitalize text-slate-600">
+                      {kind === 'pinjam' ? 'Pinjam Alat' : 'Sekali Pakai'}
+                    </td>
                     <td className="py-3.5 px-4 text-slate-600">{trx.quantity || 1}</td>
                     <td className="py-3.5 px-4 text-slate-500 max-w-xs truncate">
                       {trx.notes || '-'}
