@@ -26,7 +26,6 @@ export default function MainLayout() {
     { label: 'Data Mahasiswa', to: '/admin/users', exact: true },
   ];
 
-  // Menu Top-Navbar Mahasiswa sesuai desain Figma
   const studentTopMenus = [
     { label: 'Beranda', to: '/dashboard' },
     { label: 'Donasi', to: '/donations' },

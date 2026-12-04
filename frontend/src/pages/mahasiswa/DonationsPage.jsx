@@ -90,7 +90,6 @@ export default function DonationsPage() {
     setFeedback({ type: '', message: '' });
 
     try {
-      // Kirim sebagai FormData (jika backend memakai multer) dengan fallback JSON-compatible fields
       const formData = new FormData();
       formData.append('donor_name', form.full_name);
       formData.append('medicine_name', form.medicine_name);
