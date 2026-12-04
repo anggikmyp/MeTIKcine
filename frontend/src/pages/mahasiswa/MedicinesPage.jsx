@@ -1,19 +1,37 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import obatService from '../../services/obatService';
 import transaksiService from '../../services/transaksiService';
+
+const CATEGORIES = [
+  'Semua',
+  'Demam & Sakit kepala',
+  'Pereda Nyeri',
+  'Flu Batuk & Pilek',
+  'Pencernaan',
+  'Vitamin',
+  'Alergi',
+  'Kesehatan wanita',
+  'THT & Mata',
+  'P3K',
+  'Alat Kesehatan',
+  'Obat Herbal',
+];
 
 export default function MedicinesPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filterType, setFilterType] = useState('all');
+  const [filterType, setFilterType] = useState('all'); // 'all' | 'pinjam' | 'sekali_pakai'
+  const [selectedCategory, setSelectedCategory] = useState('Semua');
 
-  // State modal pengajuan
+  // State modal pengajuan pinjam / ambil
   const [selectedItem, setSelectedItem] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
+
+  const categoryScrollRef = useRef(null);
 
   const fetchMedicines = async () => {
     setLoading(true);
@@ -35,11 +53,20 @@ export default function MedicinesPage() {
     fetchMedicines();
   }, []);
 
+  const scrollCategories = (direction) => {
+    if (!categoryScrollRef.current) return;
+    const offset = direction === 'left' ? -220 : 220;
+    categoryScrollRef.current.scrollBy({ left: offset, behavior: 'smooth' });
+  };
+
   const filteredItems = items.filter((item) => {
     const matchName = item.name?.toLowerCase().includes(search.toLowerCase());
     const itemType = (item.type || 'sekali_pakai').toLowerCase();
     const matchType = filterType === 'all' || itemType === filterType;
-    return matchName && matchType;
+    const matchCategory =
+      selectedCategory === 'Semua' ||
+      (item.category || '').toLowerCase() === selectedCategory.toLowerCase();
+    return matchName && matchType && matchCategory;
   });
 
   const handleOpenModal = (item) => {
@@ -77,37 +104,118 @@ export default function MedicinesPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-800">Katalog P3K & Alat Medis</h1>
-          <p className="text-sm text-slate-500">Pilih obat P3K atau alat kesehatan yang tersedia untuk diambil/dipinjam.</p>
+    <div className="max-w-[1320px] mx-auto px-5 sm:px-10 pt-8 pb-16">
+      {/* Bar Filter Tipe (Kiri) & Pencarian (Kanan) */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setFilterType('all')}
+            className={`px-5 py-1.5 rounded-full text-xs sm:text-sm font-semibold border transition cursor-pointer ${
+              filterType === 'all'
+                ? 'bg-[#1D63DC] text-white border-[#1D63DC] shadow-xs'
+                : 'bg-white text-gray-800 border-gray-800 hover:bg-gray-50'
+            }`}
+          >
+            Semua
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFilterType('pinjam')}
+            className={`px-5 py-1.5 rounded-full text-xs sm:text-sm font-semibold border transition cursor-pointer ${
+              filterType === 'pinjam'
+                ? 'bg-[#1D63DC] text-white border-[#1D63DC] shadow-xs'
+                : 'bg-white text-gray-800 border-gray-800 hover:bg-gray-50'
+            }`}
+          >
+            Dapat dipinjam
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFilterType('sekali_pakai')}
+            className={`px-5 py-1.5 rounded-full text-xs sm:text-sm font-semibold border transition cursor-pointer ${
+              filterType === 'sekali_pakai'
+                ? 'bg-[#1D63DC] text-white border-[#1D63DC] shadow-xs'
+                : 'bg-white text-gray-800 border-gray-800 hover:bg-gray-50'
+            }`}
+          >
+            Dapat diambil
+          </button>
         </div>
 
-        {/* Filter & Pencarian */}
-        <div className="flex flex-wrap gap-2">
+        {/* Input Search Pil Bulat */}
+        <div className="relative w-full md:w-[360px]">
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            className="w-4 h-4 text-[#1D63DC] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path strokeLinecap="round" d="M20 20l-3.5-3.5" />
+          </svg>
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari obat / alat..."
-            className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+            placeholder="Cari nama produk..."
+            className="w-full pl-10 pr-4 py-2 text-xs sm:text-sm bg-white border border-[#1D63DC]/70 rounded-full text-gray-800 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1D63DC]"
           />
-          <select
-            value={filterType}
-            onChange={(e) => setFilterType(e.target.value)}
-            className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
-          >
-            <option value="all">Semua Kategori</option>
-            <option value="sekali_pakai">Obat P3K (Sekali Pakai)</option>
-            <option value="pinjam">Alat Medis (Pinjam)</option>
-          </select>
         </div>
       </div>
 
+      {/* Bar Kategori Horizontal dengan Panah Kiri & Kanan */}
+      <div className="mt-7 pb-3 border-b border-gray-200 flex items-center gap-3">
+        <button
+          type="button"
+          aria-label="Geser kategori ke kiri"
+          onClick={() => scrollCategories('left')}
+          className="text-[#1D63DC] hover:text-[#154BB0] p-1 shrink-0 cursor-pointer"
+        >
+          ◀
+        </button>
+
+        <div
+          ref={categoryScrollRef}
+          className="flex items-center gap-5 overflow-x-auto no-scrollbar whitespace-nowrap flex-1 py-1"
+        >
+          {CATEGORIES.map((cat) => {
+            const isActive = selectedCategory === cat;
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`text-xs sm:text-[13px] transition cursor-pointer ${
+                  isActive
+                    ? 'font-bold text-gray-950'
+                    : 'font-normal text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                {cat}
+              </button>
+            );
+          })}
+        </div>
+
+        <button
+          type="button"
+          aria-label="Geser kategori ke kanan"
+          onClick={() => scrollCategories('right')}
+          className="text-[#1D63DC] hover:text-[#154BB0] p-1 shrink-0 cursor-pointer"
+        >
+          ▶
+        </button>
+      </div>
+
+      {/* Notifikasi Feedback */}
       {feedback.message && (
         <div
-          className={`p-3 rounded-lg text-sm border ${
+          className={`mt-5 p-3.5 rounded-xl text-sm border ${
             feedback.type === 'success'
               ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
               : 'bg-red-50 text-red-600 border-red-200'
@@ -117,66 +225,74 @@ export default function MedicinesPage() {
         </div>
       )}
 
+      {/* Grid Produk 5 Kolom */}
       {loading ? (
-        <div className="py-12 text-center text-slate-500">Memuat katalog...</div>
+        <div className="py-16 text-center text-gray-500 text-sm">Memuat katalog obat...</div>
       ) : filteredItems.length === 0 ? (
-        <div className="bg-white rounded-xl border border-slate-200 p-10 text-center text-slate-500 text-sm">
-          Item medis tidak ditemukan.
+        <div className="mt-8 rounded-2xl border border-gray-200 bg-gray-50 p-12 text-center text-gray-500 text-sm">
+          Produk tidak ditemukan pada kategori atau pencarian ini.
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+        <div className="mt-7 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-5 gap-y-8">
           {filteredItems.map((item) => {
             const stock = item.stock ?? item.quantity ?? 0;
+            const isAvailable = stock > 0;
             const kind = (item.type || 'sekali_pakai').toLowerCase();
             const imageSrc = item.image_url || item.imageUrl || item.image;
 
             return (
-              <div
-                key={item.id || item._id}
-                className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col"
-              >
-                {imageSrc ? (
-                  <img
-                    src={imageSrc}
-                    alt={item.name}
-                    className="w-full h-40 object-cover bg-slate-100"
-                  />
-                ) : (
-                  <div className="w-full h-40 bg-teal-50 flex items-center justify-center text-teal-600 font-semibold text-sm">
-                    {kind === 'pinjam' ? 'Alat Medis' : 'Obat P3K'}
-                  </div>
-                )}
-
-                <div className="p-4 flex-1 flex flex-col justify-between space-y-4">
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span
-                        className={`px-2 py-0.5 text-xs font-semibold rounded-full uppercase ${
-                          kind === 'pinjam'
-                            ? 'bg-amber-100 text-amber-700'
-                            : 'bg-teal-100 text-teal-700'
-                        }`}
-                      >
-                        {kind === 'pinjam' ? 'Pinjam Alat' : 'Sekali Pakai'}
-                      </span>
-                      <span className="text-xs font-medium text-slate-500">Stok: {stock}</span>
-                    </div>
-                    <h2 className="font-bold text-slate-800">{item.name}</h2>
-                    {item.category && (
-                      <span className="text-[11px] text-slate-400">Kategori: {item.category}</span>
-                    )}
-                    {item.description && (
-                      <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.description}</p>
-                    )}
+              <div key={item.id || item._id} className="flex flex-col">
+                {/* Kotak Gambar + Pil Status Tersedia/Habis di Bawah Gambar */}
+                <div className="relative">
+                  <div className="w-full aspect-square rounded-2xl bg-[#B3B3B3] overflow-hidden">
+                    {imageSrc ? (
+                      <img
+                        src={imageSrc}
+                        alt={item.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : null}
                   </div>
 
-                  <button
-                    disabled={stock <= 0}
-                    onClick={() => handleOpenModal(item)}
-                    className="w-full py-2 text-sm font-semibold rounded-lg bg-teal-600 text-white hover:bg-teal-700 transition disabled:bg-slate-200 disabled:text-slate-400"
+                  {/* Badge Tersedia / Habis menempel di bawah kotak abu-abu */}
+                  <span
+                    className={`absolute -bottom-2.5 left-4 px-4 py-0.5 rounded-full text-[11px] font-bold text-white shadow-xs ${
+                      isAvailable ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
+                    }`}
                   >
-                    {stock > 0 ? (kind === 'pinjam' ? 'Pinjam Alat' : 'Ambil P3K') : 'Stok Habis'}
-                  </button>
+                    {isAvailable ? 'Tersedia' : 'Habis'}
+                  </span>
+                </div>
+
+                {/* Detail Produk */}
+                <div className="mt-4 px-1 flex-1 flex flex-col justify-between">
+                  <div>
+                    <h2 className="text-sm sm:text-[15px] font-bold text-gray-950 leading-snug line-clamp-1">
+                      {item.name}
+                    </h2>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Kondisi: {item.condition || 'Baik'}
+                    </p>
+                    <p className="text-xs font-bold text-gray-900 mt-2">
+                      Jumlah : {stock}
+                    </p>
+                  </div>
+
+                  {/* Tombol Pinjam / Ambil di Pojok Kanan Bawah */}
+                  <div className="mt-2 flex justify-end">
+                    <button
+                      type="button"
+                      disabled={!isAvailable}
+                      onClick={() => handleOpenModal(item)}
+                      className={`px-4 py-1 rounded-full text-[11px] font-semibold transition ${
+                        isAvailable
+                          ? 'bg-[#34D399] hover:bg-[#10B981] text-gray-950 cursor-pointer shadow-2xs'
+                          : 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                      }`}
+                    >
+                      {kind === 'pinjam' ? 'Pinjam' : 'Ambil'}
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -188,28 +304,39 @@ export default function MedicinesPage() {
       {selectedItem && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
-            <h3 className="text-lg font-bold text-slate-800">
-              Ajukan {selectedItem.name}
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-bold text-gray-900">
+                {selectedItem.type === 'pinjam' ? 'Pinjam' : 'Ambil'} {selectedItem.name}
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-[#1D63DC]">
+                Stok: {selectedItem.stock ?? 1}
+              </span>
+            </div>
 
-            <form onSubmit={handleSubmitRequest} className="space-y-3">
+            {selectedItem.description && (
+              <p className="text-xs text-gray-500 bg-gray-50 p-3 rounded-xl">
+                {selectedItem.description}
+              </p>
+            )}
+
+            <form onSubmit={handleSubmitRequest} className="space-y-3.5">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
-                  Jumlah (Tersedia: {selectedItem.stock ?? selectedItem.quantity ?? 1})
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Jumlah yang diajukan
                 </label>
                 <input
                   type="number"
                   min={1}
-                  max={selectedItem.stock ?? selectedItem.quantity ?? 1}
+                  max={selectedItem.stock ?? 1}
                   required
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  className="w-full px-3.5 py-2 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1D63DC]"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
                   Keperluan / Keluhan
                 </label>
                 <textarea
@@ -217,8 +344,8 @@ export default function MedicinesPage() {
                   required
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Contoh: Pusing saat praktikum di Lab / Pinjam tandu kegiatan HIMATIK"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
+                  placeholder="Contoh: Pusing saat praktikum di Lab / Pinjam alat untuk kegiatan HIMATIK"
+                  className="w-full px-3.5 py-2 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1D63DC]"
                 />
               </div>
 
@@ -226,14 +353,14 @@ export default function MedicinesPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedItem(null)}
-                  className="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
+                  className="px-4 py-2 text-xs sm:text-sm font-semibold text-gray-600 hover:bg-gray-100 rounded-xl cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 text-sm font-semibold text-white bg-teal-600 hover:bg-teal-700 rounded-lg disabled:opacity-50"
+                  className="px-5 py-2 text-xs sm:text-sm font-semibold text-white bg-[#1D63DC] hover:bg-[#1752B8] rounded-xl disabled:opacity-50 cursor-pointer"
                 >
                   {submitting ? 'Mengirim...' : 'Kirim Pengajuan'}
                 </button>
