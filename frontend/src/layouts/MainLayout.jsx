@@ -13,7 +13,6 @@ export default function MainLayout() {
     navigate('/login');
   };
 
-  // Menu Admin sesuai desain Figma & rute App.jsx
   const adminMenus = [
     { label: 'Dashboard', to: '/admin', exact: true },
     { label: 'Daftar Obat', to: '/admin/medicines', exact: true },
@@ -24,11 +23,11 @@ export default function MainLayout() {
     { label: 'Data Mahasiswa', to: '/admin/users', exact: true },
   ];
 
-  // Menu Top-Navbar Mahasiswa sesuai desain Figma Beranda Mahasiswa
+  // Menu Top-Navbar Mahasiswa sesuai desain Figma
   const studentTopMenus = [
     { label: 'Beranda', to: '/dashboard' },
     { label: 'Donasi', to: '/donations' },
-    { label: 'Pusat Bantuan', to: '/transactions' },
+    { label: 'Pusat Bantuan', to: '/help' },
     { label: 'Obat', to: '/medicines' },
   ];
 
@@ -88,7 +87,7 @@ export default function MainLayout() {
               </nav>
             </div>
 
-            {/* Kanan: Profil Mahasiswa & Dropdown Logout */}
+            {/* Kanan: Profil Mahasiswa & Dropdown Menu */}
             <div className="relative">
               <button
                 type="button"
@@ -123,7 +122,7 @@ export default function MainLayout() {
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2.5 w-48 rounded-xl bg-white shadow-lg border border-gray-100 py-2 text-gray-800 z-40">
+                <div className="absolute right-0 mt-2.5 w-52 rounded-xl bg-white shadow-lg border border-gray-100 py-2 text-gray-800 z-40">
                   <div className="px-4 py-2 border-b border-gray-100 sm:hidden">
                     <p className="text-xs font-bold text-gray-900 truncate">
                       {displayName}
@@ -132,6 +131,13 @@ export default function MainLayout() {
                       {displaySub}
                     </p>
                   </div>
+                  <Link
+                    to="/transactions"
+                    onClick={() => setProfileMenuOpen(false)}
+                    className="block px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
+                  >
+                    Riwayat & Pengembalian
+                  </Link>
                   <button
                     type="button"
                     onClick={handleLogout}

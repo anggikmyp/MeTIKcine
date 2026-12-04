@@ -12,6 +12,7 @@ import StudentDashboard from './pages/mahasiswa/StudentDashboard';
 import MedicinesPage from './pages/mahasiswa/MedicinesPage';
 import TransactionsPage from './pages/mahasiswa/TransactionsPage';
 import DonationsPage from './pages/mahasiswa/DonationsPage';
+import HelpPage from './pages/mahasiswa/HelpPage';
 
 // Admin Pages
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -38,6 +39,7 @@ export default function App() {
               <Route path="/medicines" element={<MedicinesPage />} />
               <Route path="/transactions" element={<TransactionsPage />} />
               <Route path="/donations" element={<DonationsPage />} />
+              <Route path="/help" element={<HelpPage />} />
             </Route>
           </Route>
 
@@ -49,7 +51,6 @@ export default function App() {
               <Route path="/admin/transactions" element={<AdminTransactionsPage />} />
               <Route path="/admin/donations" element={<AdminDonationsPage />} />
               <Route path="/admin/users" element={<AdminUsersPage />} />
-              
               <Route path="/admin/profile" element={<AdminProfilePage />} />
             </Route>
           </Route>
