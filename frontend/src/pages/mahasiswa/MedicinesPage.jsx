@@ -37,7 +37,7 @@ export default function MedicinesPage() {
 
   const filteredItems = items.filter((item) => {
     const matchName = item.name?.toLowerCase().includes(search.toLowerCase());
-    const itemType = (item.type || item.kind || '').toLowerCase();
+    const itemType = (item.type || 'sekali_pakai').toLowerCase();
     const matchType = filterType === 'all' || itemType === filterType;
     return matchName && matchType;
   });
@@ -55,9 +55,9 @@ export default function MedicinesPage() {
     setSubmitting(true);
     try {
       await transaksiService.create({
-        medicineId: selectedItem._id || selectedItem.id,
+        medicine_id: selectedItem.id || selectedItem._id,
         quantity: Number(quantity),
-        type: selectedItem.type || selectedItem.kind || 'p3k',
+        type: selectedItem.type || 'sekali_pakai',
         notes,
       });
       setFeedback({
@@ -81,7 +81,7 @@ export default function MedicinesPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Katalog P3K & Alat Medis</h1>
-          <p className="text-sm text-slate-500">Pilih obat P3K atau alat kesehatan yang tersedia untuk dipinjam.</p>
+          <p className="text-sm text-slate-500">Pilih obat P3K atau alat kesehatan yang tersedia untuk diambil/dipinjam.</p>
         </div>
 
         {/* Filter & Pencarian */}
@@ -99,7 +99,7 @@ export default function MedicinesPage() {
             className="px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
           >
             <option value="all">Semua Kategori</option>
-            <option value="p3k">Obat P3K</option>
+            <option value="sekali_pakai">Obat P3K (Sekali Pakai)</option>
             <option value="pinjam">Alat Medis (Pinjam)</option>
           </select>
         </div>
@@ -127,15 +127,17 @@ export default function MedicinesPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredItems.map((item) => {
             const stock = item.stock ?? item.quantity ?? 0;
-            const kind = (item.type || item.kind || 'p3k').toLowerCase();
+            const kind = (item.type || 'sekali_pakai').toLowerCase();
+            const imageSrc = item.image_url || item.imageUrl || item.image;
+
             return (
               <div
-                key={item._id || item.id}
+                key={item.id || item._id}
                 className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden flex flex-col"
               >
-                {item.imageUrl || item.image ? (
+                {imageSrc ? (
                   <img
-                    src={item.imageUrl || item.image}
+                    src={imageSrc}
                     alt={item.name}
                     className="w-full h-40 object-cover bg-slate-100"
                   />
@@ -155,11 +157,14 @@ export default function MedicinesPage() {
                             : 'bg-teal-100 text-teal-700'
                         }`}
                       >
-                        {kind === 'pinjam' ? 'Pinjam Alat' : 'P3K'}
+                        {kind === 'pinjam' ? 'Pinjam Alat' : 'Sekali Pakai'}
                       </span>
                       <span className="text-xs font-medium text-slate-500">Stok: {stock}</span>
                     </div>
                     <h2 className="font-bold text-slate-800">{item.name}</h2>
+                    {item.category && (
+                      <span className="text-[11px] text-slate-400">Kategori: {item.category}</span>
+                    )}
                     {item.description && (
                       <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.description}</p>
                     )}

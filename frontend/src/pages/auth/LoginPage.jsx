@@ -18,7 +18,7 @@ export default function LoginPage() {
     setError('');
     setLoading(true);
     try {
-      const userData = await login({ email, password });
+      const userData = await login({ identifier: email, email, password });
       if (userData?.role === 'admin') {
         navigate('/admin');
       } else {
@@ -26,8 +26,9 @@ export default function LoginPage() {
       }
     } catch (err) {
       setError(
-        err.response?.data?.message ||
-          'Login gagal. Periksa kembali email dan password Anda.'
+        err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          'Login gagal. Periksa kembali email/NIM dan password Anda.'
       );
     } finally {
       setLoading(false);
@@ -39,7 +40,6 @@ export default function LoginPage() {
       style={{ fontFamily: "'Inter', sans-serif" }}
       className="relative min-h-screen w-full bg-white flex items-center justify-center overflow-hidden px-4"
     >
-      {/* Pendar cahaya biru & hijau lembut di belakang form sesuai Figma */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -z-0 h-[460px] w-[460px] rounded-full opacity-65 blur-3xl"
@@ -50,7 +50,6 @@ export default function LoginPage() {
       />
 
       <div className="relative z-10 w-full max-w-[540px] flex flex-col items-center">
-        {/* Logo MeTIKcine + Subtitle Politeknik Negeri Jakarta sesuai Figma */}
         <div className="flex flex-col items-center mb-10 select-none">
           <img
             src={logoMetikcine}
@@ -62,22 +61,19 @@ export default function LoginPage() {
           </p>
         </div>
 
-        {/* Pesan Error */}
         {error && (
           <div className="w-full mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600 text-center">
             {error}
           </div>
         )}
 
-        {/* Form Login */}
         <form onSubmit={handleSubmit} className="w-full space-y-6">
-          {/* Input Email */}
           <div>
             <label
               htmlFor="email"
               className="block text-[17px] font-semibold text-gray-900 mb-2"
             >
-              Email
+              Email atau NIM
             </label>
             <input
               id="email"
@@ -85,12 +81,11 @@ export default function LoginPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Masukan Email Anda"
+              placeholder="Masukan Email atau NIM Anda"
               className="w-full h-[54px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] font-normal text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
             />
           </div>
 
-          {/* Input Password */}
           <div>
             <label
               htmlFor="password"
@@ -154,7 +149,6 @@ export default function LoginPage() {
             </div>
           </div>
 
-          {/* Tombol Login */}
           <div className="pt-4 flex flex-col items-center">
             <button
               type="submit"

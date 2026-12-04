@@ -5,6 +5,8 @@ import logoMetikcine from '../../assets/LOGOMETIKCINE.png';
 
 export default function RegisterPage() {
   const [name, setName] = useState('');
+  const [nim, setNim] = useState('');
+  const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -20,15 +22,16 @@ export default function RegisterPage() {
     try {
       await authService.register({
         name,
-        username: name,
+        nim,
+        phone,
         email,
         password,
-        role: 'mahasiswa',
       });
       navigate('/login');
     } catch (err) {
       setError(
-        err.response?.data?.message ||
+        err.response?.data?.error?.message ||
+          err.response?.data?.message ||
           'Registrasi gagal. Periksa kembali data yang Anda masukkan.'
       );
     } finally {
@@ -41,7 +44,6 @@ export default function RegisterPage() {
       style={{ fontFamily: "'Inter', sans-serif" }}
       className="relative min-h-screen w-full bg-white flex items-center justify-center overflow-hidden px-4 py-10"
     >
-      {/* Pendar cahaya biru & hijau lembut di belakang form sesuai Figma */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -z-0 h-[480px] w-[480px] rounded-full opacity-65 blur-3xl"
@@ -52,8 +54,7 @@ export default function RegisterPage() {
       />
 
       <div className="relative z-10 w-full max-w-[540px] flex flex-col items-center">
-        {/* Logo MeTIKcine sesuai Figma */}
-        <div className="flex flex-col items-center mb-9 select-none">
+        <div className="flex flex-col items-center mb-8 select-none">
           <img
             src={logoMetikcine}
             alt="MeTIKcine"
@@ -61,22 +62,19 @@ export default function RegisterPage() {
           />
         </div>
 
-        {/* Pesan Error */}
         {error && (
           <div className="w-full mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600 text-center">
             {error}
           </div>
         )}
 
-        {/* Form Register Mahasiswa */}
-        <form onSubmit={handleSubmit} className="w-full space-y-5">
-          {/* Input Nama */}
+        <form onSubmit={handleSubmit} className="w-full space-y-4">
           <div>
             <label
               htmlFor="name"
-              className="block text-[17px] font-semibold text-gray-900 mb-2"
+              className="block text-[16px] font-semibold text-gray-900 mb-1.5"
             >
-              Nama
+              Nama Lengkap
             </label>
             <input
               id="name"
@@ -84,18 +82,55 @@ export default function RegisterPage() {
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Masukan Nama Anda"
-              className="w-full h-[54px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] font-normal text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+              placeholder="Masukan Nama Lengkap Anda"
+              className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
             />
           </div>
 
-          {/* Input Email */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="nim"
+                className="block text-[16px] font-semibold text-gray-900 mb-1.5"
+              >
+                NIM
+              </label>
+              <input
+                id="nim"
+                type="text"
+                inputMode="numeric"
+                required
+                value={nim}
+                onChange={(e) => setNim(e.target.value)}
+                placeholder="Contoh: 2507431082"
+                className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="phone"
+                className="block text-[16px] font-semibold text-gray-900 mb-1.5"
+              >
+                No. WhatsApp / HP
+              </label>
+              <input
+                id="phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Contoh: 081234567890"
+                className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+              />
+            </div>
+          </div>
+
           <div>
             <label
               htmlFor="email"
-              className="block text-[17px] font-semibold text-gray-900 mb-2"
+              className="block text-[16px] font-semibold text-gray-900 mb-1.5"
             >
-              Email
+              Email Kampus
             </label>
             <input
               id="email"
@@ -103,28 +138,28 @@ export default function RegisterPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Masukan Email Anda"
-              className="w-full h-[54px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] font-normal text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+              placeholder="Contoh: nama@mhsw.pnj.ac.id"
+              className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
             />
           </div>
 
-          {/* Input Password */}
           <div>
             <label
               htmlFor="password"
-              className="block text-[17px] font-semibold text-gray-900 mb-2"
+              className="block text-[16px] font-semibold text-gray-900 mb-1.5"
             >
-              Password
+              Password (minimal 8 karakter)
             </label>
             <div className="relative">
               <input
                 id="password"
                 type={showPassword ? 'text' : 'password'}
+                minLength={8}
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Masukan Password Disini"
-                className="w-full h-[54px] rounded-xl bg-[#EAEAEA]/90 pl-5 pr-12 text-[15px] font-normal text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+                placeholder="Minimal 8 karakter"
+                className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 pl-5 pr-12 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
               />
               <button
                 type="button"
@@ -172,8 +207,7 @@ export default function RegisterPage() {
             </div>
           </div>
 
-          {/* Tombol Register */}
-          <div className="pt-4 flex flex-col items-center">
+          <div className="pt-3 flex flex-col items-center">
             <button
               type="submit"
               disabled={loading}

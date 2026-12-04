@@ -9,10 +9,10 @@ export default function DonationsPage() {
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
   const [form, setForm] = useState({
-    medicineName: '',
-    type: 'p3k',
+    medicine_name: '',
+    type: 'sekali_pakai',
     quantity: 1,
-    expiryDate: '',
+    expired_date: '',
     notes: '',
   });
 
@@ -42,18 +42,21 @@ export default function DonationsPage() {
     setFeedback({ type: '', message: '' });
     try {
       await donasiService.create({
-        ...form,
+        medicine_name: form.medicine_name,
+        type: form.type,
         quantity: Number(form.quantity),
+        expired_date: form.expired_date || null,
+        notes: form.notes,
       });
       setFeedback({
         type: 'success',
         message: 'Pengajuan donasi berhasil dikirim! Silakan serahkan item ke admin untuk diverifikasi.',
       });
       setForm({
-        medicineName: '',
-        type: 'p3k',
+        medicine_name: '',
+        type: 'sekali_pakai',
         quantity: 1,
-        expiryDate: '',
+        expired_date: '',
         notes: '',
       });
       fetchDonations();
@@ -123,8 +126,8 @@ export default function DonationsPage() {
             <input
               type="text"
               required
-              value={form.medicineName}
-              onChange={(e) => setForm({ ...form, medicineName: e.target.value })}
+              value={form.medicine_name}
+              onChange={(e) => setForm({ ...form, medicine_name: e.target.value })}
               placeholder="Contoh: Paracetamol 500mg / Plester Luka"
               className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
             />
@@ -138,8 +141,8 @@ export default function DonationsPage() {
                 onChange={(e) => setForm({ ...form, type: e.target.value })}
                 className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
               >
-                <option value="p3k">Obat P3K</option>
-                <option value="pinjam">Alat Medis</option>
+                <option value="sekali_pakai">Obat P3K (Sekali Pakai)</option>
+                <option value="pinjam">Alat Medis (Pinjam)</option>
               </select>
             </div>
             <div>
@@ -161,8 +164,8 @@ export default function DonationsPage() {
             </label>
             <input
               type="date"
-              value={form.expiryDate}
-              onChange={(e) => setForm({ ...form, expiryDate: e.target.value })}
+              value={form.expired_date}
+              onChange={(e) => setForm({ ...form, expired_date: e.target.value })}
               className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500"
             />
           </div>
@@ -215,18 +218,19 @@ export default function DonationsPage() {
             </thead>
             <tbody className="divide-y divide-slate-100 text-sm">
               {donations.map((don) => {
-                const id = don._id || don.id;
+                const id = don.id || don._id;
                 const status = (don.status || '').toLowerCase();
                 const isPending = status === 'pending' || status === 'menunggu';
+                const expDate = don.expired_date || don.expiryDate;
 
                 return (
                   <tr key={id} className="hover:bg-slate-50/70">
                     <td className="py-3.5 px-4 font-medium text-slate-800">
-                      {don.medicineName || don.name}
+                      {don.medicine_name || don.medicineName || don.name}
                     </td>
                     <td className="py-3.5 px-4 text-slate-600">{don.quantity}</td>
                     <td className="py-3.5 px-4 text-slate-500">
-                      {don.expiryDate ? new Date(don.expiryDate).toLocaleDateString('id-ID') : '-'}
+                      {expDate ? new Date(expDate).toLocaleDateString('id-ID') : '-'}
                     </td>
                     <td className="py-3.5 px-4">
                       <span
