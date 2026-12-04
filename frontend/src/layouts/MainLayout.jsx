@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import whatsappIcon from '../assets/wa.png';
+import igIcon from '../assets/ig.png';
+import phoneIcon from '../assets/telephone.png';
 
 export default function MainLayout() {
   const { user, logout } = useAuth();
@@ -181,21 +184,71 @@ export default function MainLayout() {
           className="w-full text-white pt-10 pb-6 px-6 sm:px-12 select-none"
           style={{
             background:
-              'linear-gradient(180deg, #1D63DC 0%, #3E8AE8 42%, #8FE0BA 100%)',
+              'linear-gradient(90deg, #1D63DC 0%, #3E8AE8 48%, #98E6A6 100%)',
           }}
         >
           <div className="max-w-[1160px] mx-auto">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-16 pb-8">
-              <span className="text-[22px] sm:text-[24px] font-bold tracking-tight">
-                MeTIKcine
-              </span>
-              <span className="text-[18px] sm:text-[21px] font-medium text-white/95">
-                Saling Jaga Kesehatan Kampus
-              </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 items-center gap-4 pb-8">
+              {/* Kiri: Brand */}
+              <div className="text-left">
+                <span className="text-[22px] sm:text-[24px] font-bold tracking-tight">
+                  MeTIKcine
+                </span>
+              </div>
+
+              {/* Tengah: Tagline persis di tengah */}
+              <div className="sm:text-center">
+                <span className="text-[18px] sm:text-[21px] font-bold text-white whitespace-nowrap">
+                  Saling Jaga Kesehatan Kampus
+                </span>
+              </div>
+
+              {/* Kanan: 3 Lingkaran Putih rapat */}
+              <div className="flex items-center sm:justify-end gap-2">
+                <a
+                  href="https://wa.me/6286578962567"
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="WhatsApp MeTIKcine"
+                  className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-xs hover:scale-105 transition"
+                >
+                  <img
+                    src={whatsappIcon}
+                    alt="WhatsApp"
+                    className="h-5 w-5 object-contain"
+                  />
+                </a>
+
+                <a
+                  href="https://instagram.com/metikcine.id"
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Instagram MeTIKcine"
+                  className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-xs hover:scale-105 transition"
+                >
+                  <img
+                    src={igIcon}
+                    alt="Instagram"
+                    className="h-5 w-5 object-contain"
+                  />
+                </a>
+
+                <a
+                  href="tel:086578962567"
+                  aria-label="Telepon MeTIKcine"
+                  className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-xs hover:scale-105 transition"
+                >
+                  <img
+                    src={phoneIcon}
+                    alt="Telepon"
+                    className="h-5 w-5 object-contain"
+                  />
+                </a>
+              </div>
             </div>
 
-            <div className="border-t border-white/60 pt-5 text-center">
-              <p className="text-[12px] sm:text-[13px] font-medium text-[#1D56B8]">
+            <div className="border-t border-white/75 pt-5 text-center">
+              <p className="text-[12px] sm:text-[13px] font-medium text-white">
                 © 2025 MeTIKcine. Semua hak dilindungi.
               </p>
             </div>
