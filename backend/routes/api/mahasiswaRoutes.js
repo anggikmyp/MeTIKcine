@@ -1,24 +1,24 @@
 const express = require("express");
 const router = express.Router();
 
-// 1. Import Middleware
-const authMiddleware = require("../middleware/auth");
-const { loginRateLimiter } = require("../middleware/rateLimiter");
+// 1. Import Middleware (naik 2 folder ke backend/, lalu masuk ke middleware/)
+const authMiddleware = require("../../middleware/auth");
+const { loginRateLimiter } = require("../../middleware/mahasiswa/rateLimiter");
 const {
   validateRegister,
   validateLogin,
   validatePengambilan,
   validatePeminjaman,
   validateDonasi,
-} = require("../middleware/validateMahasiswa");
-const upload = require("../lib/upload");
+} = require("../../middleware/mahasiswa/validateMahasiswa");
+const upload = require("../../lib/upload");
 
-// 2. Import Controller Mahasiswa
-const authController = require("../controllers/authMahasiswaController");
-const katalogController = require("../controllers/katalogController");
-const transaksiController = require("../controllers/transaksiMahasiswaController");
-const donasiController = require("../controllers/donasiMahasiswaController");
-const riwayatController = require("../controllers/riwayatMahasiswaController");
+// 2. Import Controller Mahasiswa (naik 2 folder ke backend/, lalu masuk ke controllers/mahasiswa/)
+const authController = require("../../controllers/mahasiswa/authMahasiswaController");
+const katalogController = require("../../controllers/mahasiswa/katalogController");
+const transaksiController = require("../../controllers/mahasiswa/transaksiMahasiswaController");
+const donasiController = require("../../controllers/mahasiswa/donasiMahasiswaController");
+const riwayatController = require("../../controllers/mahasiswa/riwayatMahasiswaController");
 
 // ==========================================
 // A. ROUTE AUTENTIKASI & PROFIL (Bagian 4.1)
