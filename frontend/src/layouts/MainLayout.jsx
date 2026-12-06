@@ -5,6 +5,7 @@ import whatsappIcon from '../assets/wa.png';
 import igIcon from '../assets/ig.png';
 import phoneIcon from '../assets/telephone.png';
 import womanAvatar from '../assets/woman.png';
+import bebekAvatar from '../assets/fotobebek.jpg';
 
 export default function MainLayout() {
   const { user, logout } = useAuth();
@@ -255,7 +256,7 @@ export default function MainLayout() {
         }}
       >
         <div>
-          {/* Lingkaran Avatar Profil Putih */}
+          {/* Lingkaran Avatar Profil Admin */}
           <div className="flex flex-col items-center mb-10">
             <Link
               to="/admin/profile"
@@ -263,7 +264,7 @@ export default function MainLayout() {
               className="h-[132px] w-[132px] rounded-full bg-white flex items-center justify-center shadow-sm hover:scale-[1.03] transition cursor-pointer overflow-hidden"
             >
               <img
-                src={user?.avatar || womanAvatar}
+                src={bebekAvatar}
                 alt="Profil Admin"
                 className="h-full w-full object-cover"
               />

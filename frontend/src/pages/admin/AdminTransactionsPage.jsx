@@ -2,124 +2,160 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 
+import betadineImg from '../../assets/betadine.jpg';
+import minyakKayuPutihImg from '../../assets/minyakkayuputih.png';
+import panadolImg from '../../assets/panadol.png';
+import pembalutImg from '../../assets/pembalut.jpg';
+import plasterImg from '../../assets/plaster.png';
+import promagImg from '../../assets/promag.jpg';
+import termometerImg from '../../assets/termometer.png';
+
+function getLocalMedicineImage(name = '') {
+  const normalized = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (normalized.includes('betadine')) return betadineImg;
+  if (normalized.includes('minyakkayuputih') || normalized.includes('kayuputih')) {
+    return minyakKayuPutihImg;
+  }
+  if (normalized.includes('panadol')) return panadolImg;
+  if (normalized.includes('pembalut')) return pembalutImg;
+  if (normalized.includes('plaster') || normalized.includes('plester')) {
+    return plasterImg;
+  }
+  if (normalized.includes('promag') || normalized.includes('promaag')) {
+    return promagImg;
+  }
+  if (normalized.includes('termometer') || normalized.includes('thermometer')) {
+    return termometerImg;
+  }
+  return null;
+}
+
+function getMedicineThumbClass(name = '') {
+  const normalized = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (normalized.includes('plaster') || normalized.includes('plester')) {
+    return 'h-full w-full object-contain p-1 scale-115 mix-blend-multiply';
+  }
+  return 'h-full w-full object-contain p-1.5 mix-blend-multiply';
+}
+
 const FALLBACK_SUBMISSIONS = [
   {
     id: 1,
-    nama: 'Putri',
-    nim: '250000000',
+    nama: 'Nadia Rahma',
+    nim: '2507431012',
     kelas: 'TMD 3B',
     tanggal: '12/02/26',
-    obat: 'Bodrek',
+    obat: 'Panadol',
     jumlah: 1,
     alasan: 'Sakit kepala setelah praktikum di lab.',
     status: 'Menunggu',
-    foto: null,
+    foto: panadolImg,
   },
   {
     id: 2,
-    nama: 'Putri',
-    nim: '250000000',
-    kelas: 'TMD 3B',
+    nama: 'Bima Pratama',
+    nim: '2507431024',
+    kelas: 'TMD 3A',
     tanggal: '12/02/26',
     obat: 'Minyak Kayu Putih',
     jumlah: 1,
     alasan: 'Masuk angin dan pusing.',
     status: 'Selesai',
-    foto: null,
+    foto: minyakKayuPutihImg,
   },
   {
     id: 3,
-    nama: 'Putri',
-    nim: '250000000',
+    nama: 'Salsa Amelia',
+    nim: '2507431036',
     kelas: 'TMD 3B',
     tanggal: '12/02/26',
     obat: 'Promag',
     jumlah: 2,
     alasan: 'Nyeri lambung / maag.',
     status: 'Selesai',
-    foto: null,
+    foto: promagImg,
   },
   {
     id: 4,
-    nama: 'Putri',
-    nim: '250000000',
-    kelas: 'TMD 3B',
+    nama: 'Rizky Hidayat',
+    nim: '2507431048',
+    kelas: 'TI 3A',
     tanggal: '12/02/26',
-    obat: 'Minyak Kayu Putih',
+    obat: 'Betadine',
     jumlah: 1,
-    alasan: 'Pusing dan mual.',
+    alasan: 'Luka lecet ringan saat olahraga.',
     status: 'Menunggu',
-    foto: null,
+    foto: betadineImg,
   },
   {
     id: 5,
-    nama: 'Putri',
-    nim: '250000000',
+    nama: 'Aulia Putri',
+    nim: '2507431060',
     kelas: 'TMD 3B',
     tanggal: '12/02/26',
-    obat: 'Minyak Kayu Putih',
-    jumlah: 1,
-    alasan: 'Keperluan P3K pribadi.',
+    obat: 'Plaster Luka',
+    jumlah: 2,
+    alasan: 'Menutup luka kecil di jari.',
     status: 'Batal',
-    foto: null,
+    foto: plasterImg,
   },
 ];
 
 const FALLBACK_RETURNS = [
   {
     id: 101,
-    nama: 'Putri',
-    nim: '250000000',
+    nama: 'Nadia Rahma',
+    nim: '2507431012',
     tanggal: '12/02/26',
-    obat: 'Bodrek',
+    obat: 'Termometer',
     jumlah: 1,
-    kondisi: 'Kemasan masih tersegel rapi dan dalam kondisi baik.',
+    kondisi: 'Alat menyala normal dan dalam kondisi baik.',
     status: 'Dipinjam',
-    foto: null,
+    foto: termometerImg,
   },
   {
     id: 102,
-    nama: 'Putri',
-    nim: '250000000',
+    nama: 'Bima Pratama',
+    nim: '2507431024',
     tanggal: '12/02/26',
     obat: 'Minyak Kayu Putih',
     jumlah: 1,
     kondisi: 'Botol utuh, isi masih tersisa setengah, tutup rapat.',
     status: 'Selesai',
-    foto: null,
+    foto: minyakKayuPutihImg,
   },
   {
     id: 103,
-    nama: 'Putri',
-    nim: '250000000',
+    nama: 'Salsa Amelia',
+    nim: '2507431036',
     tanggal: '12/02/26',
     obat: 'Promag',
     jumlah: 1,
-    kondisi: 'Strip obat utuh dan tidak rusak.',
+    kondisi: 'Kemasan utuh dan tidak rusak.',
     status: 'Selesai',
-    foto: null,
+    foto: promagImg,
   },
   {
     id: 104,
-    nama: 'Putri',
-    nim: '250000000',
+    nama: 'Rizky Hidayat',
+    nim: '2507431048',
     tanggal: '12/02/26',
-    obat: 'Minyak Kayu Putih',
+    obat: 'Betadine',
     jumlah: 1,
     kondisi: 'Botol dalam kondisi baik tanpa kebocoran.',
     status: 'Dipinjam',
-    foto: null,
+    foto: betadineImg,
   },
   {
     id: 105,
-    nama: 'Putri',
-    nim: '250000000',
+    nama: 'Dimas Saputra',
+    nim: '2507431072',
     tanggal: '12/02/26',
-    obat: 'Minyak Kayu Putih',
+    obat: 'Pembalut',
     jumlah: 1,
-    kondisi: 'Belum diserahkan kembali ke ruang UKS.',
+    kondisi: 'Belum diserahkan kembali ke posko layanan TIK.',
     status: 'Belum dikembalikan',
-    foto: null,
+    foto: pembalutImg,
   },
 ];
 
@@ -149,31 +185,45 @@ export default function AdminTransactionsPage() {
       const res = await api.get('/transactions');
       const list = res.data?.data || res.data;
       if (Array.isArray(list) && list.length > 0) {
-        const mappedSubmissions = list.map((item, idx) => ({
-          id: item.id || idx + 1,
-          nama: item.user?.name || item.user?.username || 'Putri',
-          nim: item.user?.nim || '250000000',
-          kelas: item.user?.kelas || item.kelas || 'TMD 3B',
-          tanggal: formatDate(item.created_at || item.date),
-          obat: item.medicine?.name || 'Paracetamol',
-          jumlah: item.quantity || item.jumlah || 1,
-          alasan: item.reason || item.alasan || '-',
-          status: item.status || 'Menunggu',
-          foto: item.medicine?.image_url || item.medicine?.image || null,
-        }));
+        const mappedSubmissions = list.map((item, idx) => {
+          const medicineName = item.medicine?.name || 'Panadol';
+          return {
+            id: item.id || idx + 1,
+            nama: item.user?.name || item.user?.username || 'Mahasiswa TIK',
+            nim: item.user?.nim || '2507431001',
+            kelas: item.user?.kelas || item.kelas || 'TMD 3B',
+            tanggal: formatDate(item.created_at || item.date),
+            obat: medicineName,
+            jumlah: item.quantity || item.jumlah || 1,
+            alasan: item.reason || item.alasan || '-',
+            status: item.status || 'Menunggu',
+            foto:
+              item.medicine?.image_url ||
+              item.medicine?.image ||
+              getLocalMedicineImage(medicineName) ||
+              null,
+          };
+        });
         setSubmissions(mappedSubmissions);
 
-        const mappedReturns = list.map((item, idx) => ({
-          id: item.id || idx + 100,
-          nama: item.user?.name || item.user?.username || 'Putri',
-          nim: item.user?.nim || '250000000',
-          tanggal: formatDate(item.return_date || item.created_at),
-          obat: item.medicine?.name || 'Paracetamol',
-          jumlah: item.quantity || item.jumlah || 1,
-          kondisi: item.condition || item.notes || 'Kondisi baik dan lengkap.',
-          status: item.return_status || 'Dipinjam',
-          foto: item.medicine?.image_url || item.medicine?.image || null,
-        }));
+        const mappedReturns = list.map((item, idx) => {
+          const medicineName = item.medicine?.name || 'Termometer';
+          return {
+            id: item.id || idx + 100,
+            nama: item.user?.name || item.user?.username || 'Mahasiswa TIK',
+            nim: item.user?.nim || '2507431001',
+            tanggal: formatDate(item.return_date || item.created_at),
+            obat: medicineName,
+            jumlah: item.quantity || item.jumlah || 1,
+            kondisi: item.condition || item.notes || 'Kondisi baik dan lengkap.',
+            status: item.return_status || 'Dipinjam',
+            foto:
+              item.medicine?.image_url ||
+              item.medicine?.image ||
+              getLocalMedicineImage(medicineName) ||
+              null,
+          };
+        });
         setReturnsList(mappedReturns);
       }
     } catch {
@@ -298,6 +348,9 @@ export default function AdminTransactionsPage() {
   };
 
   if (!isReturnsTab && selectedSubmission) {
+    const detailSubmissionFoto =
+      selectedSubmission.foto || getLocalMedicineImage(selectedSubmission.obat);
+
     return (
       <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
         <div className="mb-7">
@@ -324,15 +377,15 @@ export default function AdminTransactionsPage() {
 
         <div className="w-full rounded-2xl bg-white p-8 sm:p-11 border border-blue-100/80 shadow-[0_6px_28px_rgba(37,99,235,0.14)]">
           <div className="flex flex-wrap items-center gap-7 sm:gap-9 mb-8">
-            <div className="h-[118px] w-[118px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0 overflow-hidden">
-              {selectedSubmission.foto ? (
+            <div className="h-[118px] w-[118px] rounded-xl bg-white border border-gray-200 flex items-center justify-center shrink-0 overflow-hidden">
+              {detailSubmissionFoto ? (
                 <img
-                  src={selectedSubmission.foto}
+                  src={detailSubmissionFoto}
                   alt={selectedSubmission.obat}
-                  className="h-full w-full object-cover"
+                  className={getMedicineThumbClass(selectedSubmission.obat)}
                 />
               ) : (
-                <span className="text-[13px] font-bold text-black">FOTO</span>
+                <span className="text-[13px] font-bold text-gray-400">FOTO</span>
               )}
             </div>
             <h2 className="text-[28px] sm:text-[32px] font-bold text-[#2563EB]">
@@ -402,6 +455,9 @@ export default function AdminTransactionsPage() {
   }
 
   if (isReturnsTab && selectedReturn) {
+    const detailReturnFoto =
+      selectedReturn.foto || getLocalMedicineImage(selectedReturn.obat);
+
     return (
       <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
         <div className="mb-7">
@@ -428,15 +484,15 @@ export default function AdminTransactionsPage() {
 
         <div className="w-full rounded-2xl bg-white p-8 sm:p-11 border border-blue-100/80 shadow-[0_6px_28px_rgba(37,99,235,0.14)]">
           <div className="flex flex-wrap items-center gap-7 sm:gap-9 mb-8">
-            <div className="h-[118px] w-[118px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0 overflow-hidden">
-              {selectedReturn.foto ? (
+            <div className="h-[118px] w-[118px] rounded-xl bg-white border border-gray-200 flex items-center justify-center shrink-0 overflow-hidden">
+              {detailReturnFoto ? (
                 <img
-                  src={selectedReturn.foto}
+                  src={detailReturnFoto}
                   alt={selectedReturn.obat}
-                  className="h-full w-full object-cover"
+                  className={getMedicineThumbClass(selectedReturn.obat)}
                 />
               ) : (
-                <span className="text-[13px] font-bold text-black">FOTO</span>
+                <span className="text-[13px] font-bold text-gray-400">FOTO</span>
               )}
             </div>
             <h2 className="text-[28px] sm:text-[32px] font-bold text-[#2563EB]">
@@ -519,11 +575,11 @@ export default function AdminTransactionsPage() {
           <table className="w-full table-fixed border-collapse text-center">
             <thead>
               <tr className="bg-[#2563EB] text-white text-[15px] font-bold">
-                <th className="w-[24%] py-4 px-5 rounded-l-xl text-center">
+                <th className="w-[26%] py-4 px-5 rounded-l-xl text-left">
                   Mahasiswa
                 </th>
-                <th className="w-[18%] py-4 px-4 text-center">Tanggal</th>
-                <th className="w-[26%] py-4 px-4 text-center">Obat</th>
+                <th className="w-[17%] py-4 px-4 text-center">Tanggal</th>
+                <th className="w-[25%] py-4 px-4 text-center">Obat</th>
                 <th className="w-[24%] py-4 px-4 text-center">Status</th>
                 <th className="w-[8%] py-4 px-5 rounded-r-xl text-center">
                   <span className="inline-block h-2.5 w-2.5 rounded-full bg-white" />
@@ -531,17 +587,118 @@ export default function AdminTransactionsPage() {
               </tr>
             </thead>
             <tbody>
-              {returnsList.map((row) => (
+              {returnsList.map((row) => {
+                const rowFoto = row.foto || getLocalMedicineImage(row.obat);
+
+                return (
+                  <tr
+                    key={row.id}
+                    className="text-[15px] font-bold text-gray-900 hover:bg-blue-50/40 transition"
+                  >
+                    <td className="py-4 px-5 text-left">
+                      <div className="flex items-center gap-3.5 text-left">
+                        <div className="h-[64px] w-[64px] rounded-xl bg-white border border-gray-200 flex items-center justify-center shrink-0 overflow-hidden">
+                          {rowFoto ? (
+                            <img
+                              src={rowFoto}
+                              alt={row.obat}
+                              className={getMedicineThumbClass(row.obat)}
+                            />
+                          ) : (
+                            <span className="text-[11px] font-bold text-gray-400">
+                              FOTO
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          <div className="text-[16px] font-bold text-black leading-tight">
+                            {row.nama}
+                          </div>
+                          <div className="text-[13px] font-semibold text-gray-800 mt-0.5">
+                            {row.nim}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="py-4 px-4 text-center font-bold text-gray-900">
+                      {row.tanggal}
+                    </td>
+                    <td className="py-4 px-4 text-center font-bold text-gray-900">
+                      {row.obat}
+                    </td>
+                    <td className="py-4 px-4 text-center">
+                      {renderReturnBadge(row.status)}
+                    </td>
+                    <td className="py-4 px-5 text-center">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedReturn(row)}
+                        title="Edit Detail Pengambilan"
+                        className="inline-flex items-center justify-center p-2 text-[#2563EB] hover:bg-blue-100/70 rounded-lg transition cursor-pointer"
+                      >
+                        <svg
+                          className="h-4 w-4"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                        >
+                          <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 000-1.42l-2.34-2.34a1.003 1.003 0 00-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z" />
+                        </svg>
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+      <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-7">
+        Daftar Pengajuan
+      </h1>
+
+      <div className="w-full overflow-x-auto">
+        <table className="w-full table-fixed border-collapse text-center">
+          <thead>
+            <tr className="bg-[#2563EB] text-white text-[15px] font-bold">
+              <th className="w-[26%] py-4 px-5 rounded-l-xl text-left">
+                Mahasiswa
+              </th>
+              <th className="w-[17%] py-4 px-4 text-center">Tanggal</th>
+              <th className="w-[25%] py-4 px-4 text-center">Obat</th>
+              <th className="w-[24%] py-4 px-4 text-center">Status</th>
+              <th className="w-[8%] py-4 px-5 rounded-r-xl text-center">
+                <span className="inline-block h-2.5 w-2.5 rounded-full bg-white" />
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {submissions.map((row) => {
+              const rowFoto = row.foto || getLocalMedicineImage(row.obat);
+
+              return (
                 <tr
                   key={row.id}
                   className="text-[15px] font-bold text-gray-900 hover:bg-blue-50/40 transition"
                 >
-                  <td className="py-4 px-5 text-center">
-                    <div className="inline-flex items-center gap-3.5 text-left">
-                      <div className="h-[64px] w-[64px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0">
-                        <span className="text-[11px] font-bold text-black">
-                          FOTO
-                        </span>
+                  <td className="py-4 px-5 text-left">
+                    <div className="flex items-center gap-3.5 text-left">
+                      <div className="h-[64px] w-[64px] rounded-xl bg-white border border-gray-200 flex items-center justify-center shrink-0 overflow-hidden">
+                        {rowFoto ? (
+                          <img
+                            src={rowFoto}
+                            alt={row.obat}
+                            className={getMedicineThumbClass(row.obat)}
+                          />
+                        ) : (
+                          <span className="text-[11px] font-bold text-gray-400">
+                            FOTO
+                          </span>
+                        )}
                       </div>
                       <div>
                         <div className="text-[16px] font-bold text-black leading-tight">
@@ -560,13 +717,13 @@ export default function AdminTransactionsPage() {
                     {row.obat}
                   </td>
                   <td className="py-4 px-4 text-center">
-                    {renderReturnBadge(row.status)}
+                    {renderSubmissionBadge(row.status)}
                   </td>
                   <td className="py-4 px-5 text-center">
                     <button
                       type="button"
-                      onClick={() => setSelectedReturn(row)}
-                      title="Edit Detail Pengambilan"
+                      onClick={() => setSelectedSubmission(row)}
+                      title="Lihat Detail Pengajuan"
                       className="inline-flex items-center justify-center p-2 text-[#2563EB] hover:bg-blue-100/70 rounded-lg transition cursor-pointer"
                     >
                       <svg
@@ -579,85 +736,8 @@ export default function AdminTransactionsPage() {
                     </button>
                   </td>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
-      <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-7">
-        Daftar Pengajuan
-      </h1>
-
-      <div className="w-full overflow-x-auto">
-        <table className="w-full table-fixed border-collapse text-center">
-          <thead>
-            <tr className="bg-[#2563EB] text-white text-[15px] font-bold">
-              <th className="w-[24%] py-4 px-5 rounded-l-xl text-center">
-                Mahasiswa
-              </th>
-              <th className="w-[18%] py-4 px-4 text-center">Tanggal</th>
-              <th className="w-[26%] py-4 px-4 text-center">Obat</th>
-              <th className="w-[24%] py-4 px-4 text-center">Status</th>
-              <th className="w-[8%] py-4 px-5 rounded-r-xl text-center">
-                <span className="inline-block h-2.5 w-2.5 rounded-full bg-white" />
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {submissions.map((row) => (
-              <tr
-                key={row.id}
-                className="text-[15px] font-bold text-gray-900 hover:bg-blue-50/40 transition"
-              >
-                <td className="py-4 px-5 text-center">
-                  <div className="inline-flex items-center gap-3.5 text-left">
-                    <div className="h-[64px] w-[64px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0">
-                      <span className="text-[11px] font-bold text-black">
-                        FOTO
-                      </span>
-                    </div>
-                    <div>
-                      <div className="text-[16px] font-bold text-black leading-tight">
-                        {row.nama}
-                      </div>
-                      <div className="text-[13px] font-semibold text-gray-800 mt-0.5">
-                        {row.nim}
-                      </div>
-                    </div>
-                  </div>
-                </td>
-                <td className="py-4 px-4 text-center font-bold text-gray-900">
-                  {row.tanggal}
-                </td>
-                <td className="py-4 px-4 text-center font-bold text-gray-900">
-                  {row.obat}
-                </td>
-                <td className="py-4 px-4 text-center">
-                  {renderSubmissionBadge(row.status)}
-                </td>
-                <td className="py-4 px-5 text-center">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedSubmission(row)}
-                    title="Lihat Detail Pengajuan"
-                    className="inline-flex items-center justify-center p-2 text-[#2563EB] hover:bg-blue-100/70 rounded-lg transition cursor-pointer"
-                  >
-                    <svg
-                      className="h-4 w-4"
-                      viewBox="0 0 24 24"
-                      fill="currentColor"
-                    >
-                      <path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1.003 1.003 0 000-1.42l-2.34-2.34a1.003 1.003 0 00-1.42 0l-1.83 1.83 3.75 3.75 1.84-1.82z" />
-                    </svg>
-                  </button>
-                </td>
-              </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

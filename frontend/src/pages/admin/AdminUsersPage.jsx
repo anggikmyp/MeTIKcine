@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import api from '../../services/api';
+import fotoAyamImg from '../../assets/fotoayam.jpg';
 
 const FALLBACK_USERS = [
-  { id: 1, nama: 'Putri', nim: '250000000', prodi: 'TI 1A', noTelp: '000000000', foto: null },
-  { id: 2, nama: 'Putri', nim: '250000000', prodi: 'TMD 3C', noTelp: '000000000', foto: null },
-  { id: 3, nama: 'Putri', nim: '250000000', prodi: 'TMJ 5B', noTelp: '000000000', foto: null },
-  { id: 4, nama: 'Putri', nim: '250000000', prodi: 'RKS 1C', noTelp: '000000000', foto: null },
-  { id: 5, nama: 'Putri', nim: '250000000', prodi: 'TMD 3B', noTelp: '000000000', foto: null },
+  { id: 1, nama: 'Putri', nim: '250000000', prodi: 'TI 1A', noTelp: '000000000', foto: fotoAyamImg },
+  { id: 2, nama: 'Putri', nim: '250000000', prodi: 'TMD 3C', noTelp: '000000000', foto: fotoAyamImg },
+  { id: 3, nama: 'Putri', nim: '250000000', prodi: 'TMJ 5B', noTelp: '000000000', foto: fotoAyamImg },
+  { id: 4, nama: 'Putri', nim: '250000000', prodi: 'RKS 1C', noTelp: '000000000', foto: fotoAyamImg },
+  { id: 5, nama: 'Putri', nim: '250000000', prodi: 'TMD 3B', noTelp: '000000000', foto: fotoAyamImg },
 ];
 
 export default function AdminUsersPage() {
@@ -27,7 +28,7 @@ export default function AdminUsersPage() {
               nim: item.nim || '250000000',
               prodi: item.prodi || item.kelas || '-',
               noTelp: item.phone || item.no_telp || '000000000',
-              foto: item.avatar || item.photo || null,
+              foto: item.avatar || item.photo || fotoAyamImg,
             }))
           );
         }
@@ -76,17 +77,11 @@ export default function AdminUsersPage() {
                 <td className="py-4 px-6 text-center">
                   <div className="inline-flex items-center justify-center gap-4 text-left">
                     <div className="h-[64px] w-[64px] rounded-xl bg-[#DCDCDC] flex items-center justify-center shrink-0 overflow-hidden">
-                      {row.foto ? (
-                        <img
-                          src={row.foto}
-                          alt={row.nama}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <span className="text-[11px] font-bold text-black">
-                          FOTO
-                        </span>
-                      )}
+                      <img
+                        src={row.foto || fotoAyamImg}
+                        alt={row.nama}
+                        className="h-full w-full object-cover"
+                      />
                     </div>
                     <div>
                       <div className="text-[16px] font-bold text-black leading-tight">
