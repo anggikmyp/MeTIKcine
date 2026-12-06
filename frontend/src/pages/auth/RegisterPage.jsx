@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import authService from '../../services/authService';
 import logoMetikcine from '../../assets/LOGOMETIKCINE.png';
-import maskotAdmin from '../../assets/orang.png';
+import maskotAdmin from '../../assets/Maskot.png';
 
 export default function RegisterPage() {
-  const [role, setRole] = useState('mahasiswa'); 
+  const [role, setRole] = useState('mahasiswa');
 
   // State Mahasiswa
   const [name, setName] = useState('');
@@ -120,7 +120,7 @@ export default function RegisterPage() {
       >
         {/* Panel Kiri: Gradasi Biru ke Hijau Toska + Maskot */}
         <div
-          className="w-full lg:w-[34%] min-h-[260px] lg:min-h-screen flex flex-col items-center justify-between py-12 px-8 text-white select-none"
+          className="w-full lg:w-[34%] min-h-[280px] lg:min-h-screen flex flex-col items-center justify-between py-12 px-8 text-white select-none"
           style={{
             background:
               'linear-gradient(180deg, #1E5CD9 0%, #4C8CD4 52%, #7CC9A8 100%)',
@@ -134,11 +134,8 @@ export default function RegisterPage() {
             <img
               src={maskotAdmin}
               alt="Maskot MeTIKcine"
-              className="w-40 h-40 sm:w-52 sm:h-52 object-contain"
+              className="w-[26rem] h-[26rem] sm:w-[30rem] sm:h-[30rem] max-w-full object-contain drop-shadow-md"
             />
-            <span className="mt-5 text-xl sm:text-2xl font-medium tracking-wide">
-              Maskot
-            </span>
           </div>
 
           <div className="hidden lg:block h-4" />
