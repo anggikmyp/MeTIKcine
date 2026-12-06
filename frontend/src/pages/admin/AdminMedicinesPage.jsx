@@ -2,6 +2,34 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import api from '../../services/api';
 
+import betadineImg from '../../assets/betadine.jpg';
+import minyakKayuPutihImg from '../../assets/minyakkayuputih.png';
+import panadolImg from '../../assets/panadol.png';
+import pembalutImg from '../../assets/pembalut.jpg';
+import plasterImg from '../../assets/plaster.png';
+import promagImg from '../../assets/promag.jpg';
+import termometerImg from '../../assets/termometer.png';
+
+function getLocalMedicineImage(name = '') {
+  const normalized = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (normalized.includes('betadine')) return betadineImg;
+  if (normalized.includes('minyakkayuputih') || normalized.includes('kayuputih')) {
+    return minyakKayuPutihImg;
+  }
+  if (normalized.includes('panadol')) return panadolImg;
+  if (normalized.includes('pembalut')) return pembalutImg;
+  if (normalized.includes('plaster') || normalized.includes('plester')) {
+    return plasterImg;
+  }
+  if (normalized.includes('promag') || normalized.includes('promaag')) {
+    return promagImg;
+  }
+  if (normalized.includes('termometer') || normalized.includes('thermometer')) {
+    return termometerImg;
+  }
+  return null;
+}
+
 const FALLBACK_MEDICINES = [
   {
     id: 1,
@@ -10,7 +38,7 @@ const FALLBACK_MEDICINES = [
     unit: '5 dus',
     condition: 'Baik',
     description: 'Minyak kayu putih untuk meredakan masuk angin dan pusing.',
-    image: null,
+    image: minyakKayuPutihImg,
   },
   {
     id: 2,
@@ -32,48 +60,57 @@ const FALLBACK_MEDICINES = [
   },
   {
     id: 4,
-    name: 'Promagh',
+    name: 'Promag',
     stock: 7,
     unit: 'strip',
     condition: 'Baik',
     description: 'Obat pereda gejala sakit maag dan asam lambung.',
-    image: null,
+    image: promagImg,
   },
   {
     id: 5,
-    name: 'Minyak Kayu Putih',
-    stock: 3,
+    name: 'Betadine',
+    stock: 5,
     unit: 'botol',
     condition: 'Baik',
-    description: 'Minyak kayu putih kemasan botol.',
-    image: null,
+    description: 'Antiseptik luka luar.',
+    image: betadineImg,
   },
   {
     id: 6,
-    name: 'Bodrek',
-    stock: 0,
+    name: 'Panadol',
+    stock: 20,
     unit: 'strip',
     condition: 'Baik',
-    description: 'Obat pereda sakit kepala dan demam.',
-    image: null,
+    description: 'Pereda demam dan sakit kepala.',
+    image: panadolImg,
   },
   {
     id: 7,
-    name: 'Oskadon',
-    stock: 7,
-    unit: 'strip',
+    name: 'Pembalut',
+    stock: 25,
+    unit: 'pack',
     condition: 'Baik',
-    description: 'Obat sakit kepala dan nyeri otot.',
-    image: null,
+    description: 'Kebutuhan kesehatan darurat.',
+    image: pembalutImg,
   },
   {
     id: 8,
-    name: 'Promagh',
-    stock: 7,
-    unit: 'strip',
+    name: 'Plaster Luka',
+    stock: 30,
+    unit: 'box',
     condition: 'Baik',
-    description: 'Obat pereda gejala sakit maag dan asam lambung.',
-    image: null,
+    description: 'Plester penutup luka ringan.',
+    image: plasterImg,
+  },
+  {
+    id: 9,
+    name: 'Termometer',
+    stock: 2,
+    unit: 'unit',
+    condition: 'Baik',
+    description: 'Alat ukur suhu tubuh.',
+    image: termometerImg,
   },
 ];
 
@@ -117,7 +154,11 @@ export default function AdminMedicinesPage() {
             unit: item.unit || 'pcs',
             condition: item.condition || 'Baik',
             description: item.description || '',
-            image: item.image_url || item.image || null,
+            image:
+              item.image_url ||
+              item.image ||
+              getLocalMedicineImage(item.name) ||
+              null,
           }))
         );
       }
@@ -177,7 +218,7 @@ export default function AdminMedicinesPage() {
           unit: addForm.unit || 'dus',
           condition: 'Baik',
           description: '',
-          image: photoPreview,
+          image: photoPreview || getLocalMedicineImage(addForm.name),
         },
         ...prev,
       ]);
@@ -331,7 +372,7 @@ export default function AdminMedicinesPage() {
                     <img
                       src={photoPreview}
                       alt="Preview Obat"
-                      className="h-full w-full object-cover"
+                      className="h-full w-full object-contain p-3 mix-blend-multiply"
                     />
                   ) : (
                     <svg
@@ -565,17 +606,19 @@ export default function AdminMedicinesPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10 w-full">
           {filteredMedicines.map((item) => {
             const isAvailable = Number(item.stock) > 0;
+            const resolvedImage = item.image || getLocalMedicineImage(item.name);
+
             return (
               <div key={item.id} className="flex flex-col">
-                <div className="relative w-full aspect-square rounded-xl bg-[#DCDCDC] flex items-center justify-center mb-4">
-                  {item.image ? (
+                <div className="relative w-full aspect-square rounded-xl bg-white border border-gray-200 flex items-center justify-center mb-4">
+                  {resolvedImage ? (
                     <img
-                      src={item.image}
+                      src={resolvedImage}
                       alt={item.name}
-                      className="h-full w-full object-cover rounded-xl"
+                      className="h-full w-full object-contain p-3 mix-blend-multiply rounded-xl"
                     />
                   ) : (
-                    <span className="text-[14px] font-bold text-black tracking-wide">
+                    <span className="text-[14px] font-bold text-gray-400 tracking-wide">
                       FOTO
                     </span>
                   )}
