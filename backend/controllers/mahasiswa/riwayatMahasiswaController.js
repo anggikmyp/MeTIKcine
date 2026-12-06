@@ -1,4 +1,4 @@
-const db = require("../db");
+const db = require("../../db");
 
 /**
  * 1. Menampilkan Daftar Riwayat Aktivitas Mahasiswa (Pengambilan, Peminjaman, Pengembalian, & Donasi)

@@ -5,7 +5,7 @@ import logoMetikcine from '../../assets/LOGOMETIKCINE.png';
 import maskotAdmin from '../../assets/orang.png';
 
 export default function RegisterPage() {
-  const [role, setRole] = useState('mahasiswa'); // 'mahasiswa' | 'admin'
+  const [role, setRole] = useState('mahasiswa'); 
 
   // State Mahasiswa
   const [name, setName] = useState('');
@@ -62,8 +62,11 @@ export default function RegisterPage() {
     setError('');
     setLoading(true);
     try {
+      const autoNim = String(Math.floor(1000000000 + Math.random() * 9000000000));
+
       await authService.register({
         name: adminUsername,
+        nim: autoNim,
         email: adminEmail,
         password: adminPassword,
         phone: adminPhone,
@@ -108,7 +111,7 @@ export default function RegisterPage() {
       </button>
     </div>
   );
-  
+
   if (role === 'admin') {
     return (
       <div
@@ -189,7 +192,7 @@ export default function RegisterPage() {
                   required
                   value={adminEmail}
                   onChange={(e) => setAdminEmail(e.target.value)}
-                  placeholder="Masukan Email Admin"
+                  placeholder="Contoh: admin.rio@mhsw.pnj.ac.id"
                   className="w-full h-[46px] rounded-xl bg-[#DCDCDC] px-4 text-[15px] text-gray-800 placeholder-gray-500 focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/30 transition"
                 />
               </div>

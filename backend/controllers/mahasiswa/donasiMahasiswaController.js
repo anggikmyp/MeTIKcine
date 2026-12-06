@@ -1,4 +1,4 @@
-const db = require("../db");
+const db = require("../../db");
 
 /**
  * Pengajuan Donasi Obat Layak Pakai oleh Mahasiswa

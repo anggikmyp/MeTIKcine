@@ -1,4 +1,4 @@
-const db = require("../db");
+const db = require("../../db");
 
 const SAFETY_WARNING =
   "Peringatan: Obat ini merupakan obat bebas/P3K. Gunakan sesuai petunjuk dan aturan pakai yang tertera. Segera hubungi tenaga medis apabila keluhan tidak membaik.";

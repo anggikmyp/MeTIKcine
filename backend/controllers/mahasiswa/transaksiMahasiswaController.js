@@ -1,4 +1,4 @@
-const db = require("../db");
+const db = require("../../db");
 
 // Samakan dengan konstanta pada middleware/validateMahasiswa.js (TBD No. 2)
 const MAX_DAILY_TAKE_QTY = 3;

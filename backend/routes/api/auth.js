@@ -103,25 +103,43 @@ router.post(
 router.post(
   "/auth/register",
   wrap(async (req, res) => {
+    const requestedRole =
+      req.body.role === "admin" ? "admin" : "mahasiswa";
+    const autoNim = String(
+      Math.floor(1000000000 + Math.random() * 9000000000),
+    );
+
     const f = {
       name: (req.body.name || "").trim(),
       email: (req.body.email || "").trim().toLowerCase(),
-      nim: (req.body.nim || "").trim(),
+      nim:
+        requestedRole === "admin" && !req.body.nim
+          ? autoNim
+          : (req.body.nim || "").trim(),
       phone: (req.body.phone || "").trim(),
     };
     const pw = req.body.password || "";
     const errors = [];
+
     if (!f.name) errors.push("Nama wajib diisi.");
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email))
       errors.push("Format email tidak valid.");
+
     const dom = process.env.ALLOWED_EMAIL_DOMAIN;
-    if (dom && !f.email.endsWith("@" + dom))
+    if (requestedRole === "admin") {
+      if (!/@(mhsw\.)?pnj\.ac\.id$/.test(f.email)) {
+        errors.push("Admin wajib menggunakan email PNJ (@pnj.ac.id atau @mhsw.pnj.ac.id).");
+      }
+    } else if (dom && !f.email.endsWith("@" + dom)) {
       errors.push(`Gunakan email kampus (@${dom}).`);
-    if (!/^\d{8,12}$/.test(f.nim))
+    }
+
+    if (requestedRole !== "admin" && !/^\d{8,12}$/.test(f.nim))
       errors.push("NIM harus berupa angka 8 sampai 12 digit.");
     if (f.phone && !/^[0-9+\-\s]{8,20}$/.test(f.phone))
       errors.push("Format nomor telepon tidak valid.");
     if (pw.length < 8) errors.push("Kata sandi minimal 8 karakter.");
+
     if (errors.length) {
       return res.status(400).json({
         error: {
@@ -140,12 +158,16 @@ router.post(
 
     const hash = await bcrypt.hash(pw, 10);
     await db.query(
-      "INSERT INTO db_mtc_users (name, email, nim, phone, password_hash, role) VALUES (?, ?, ?, ?, ?, 'mahasiswa')",
-      [f.name, f.email, f.nim, f.phone || null, hash],
+      "INSERT INTO db_mtc_users (name, email, nim, phone, password_hash, role) VALUES (?, ?, ?, ?, ?, ?)",
+      [f.name, f.email, f.nim, f.phone || null, hash, requestedRole],
     );
     res
       .status(201)
-      .json({ data: { message: "Akun berhasil dibuat. Silakan masuk." } });
+      .json({
+        data: {
+          message: `Akun ${requestedRole} berhasil dibuat. Silakan masuk.`,
+        },
+      });
   }),
 );
 
