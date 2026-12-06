@@ -118,27 +118,61 @@ export default function RegisterPage() {
         style={{ fontFamily: "'Inter', sans-serif" }}
         className="min-h-screen w-full bg-white flex flex-col lg:flex-row"
       >
-        {/* Panel Kiri: Gradasi Biru ke Hijau Toska + Maskot */}
+        {/* Panel Kiri: Gradasi Biru ke Hijau Toska + Hi! User Melingkar + Cahaya Ilahi + Maskot */}
         <div
-          className="w-full lg:w-[34%] min-h-[280px] lg:min-h-screen flex flex-col items-center justify-between py-12 px-8 text-white select-none"
+          className="relative w-full lg:w-[34%] min-h-[380px] lg:min-h-screen flex flex-col items-center justify-center py-12 px-6 text-white select-none overflow-hidden"
           style={{
             background:
               'linear-gradient(180deg, #1E5CD9 0%, #4C8CD4 52%, #7CC9A8 100%)',
           }}
         >
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-            MeTIKcine
-          </h1>
+          <div className="relative flex flex-col items-center justify-center w-full max-w-[453px]">
+            {/* Cahaya ilahi lembut di belakang maskot */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute w-[28rem] h-[28rem] sm:w-[34rem] sm:h-[34rem] rounded-full blur-2xl opacity-95"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(255, 253, 224, 0.96) 0%, rgba(254, 240, 138, 0.52) 40%, rgba(255, 255, 255, 0.16) 64%, rgba(255, 255, 255, 0) 80%)',
+              }}
+            />
 
-          <div className="my-auto flex flex-col items-center">
+            {/* Teks "Hi! User" melingkar dengan "Hi!" turun sampai batas telinga bawah */}
+            <svg
+              viewBox="0 0 420 175"
+              className="relative z-20 w-[330px] sm:w-[400px] h-auto -mb-32 overflow-visible drop-shadow-[0_3px_10px_rgba(15,23,42,0.22)]"
+              aria-label="Hi! User"
+            >
+              <defs>
+                <path
+                  id="hiUserArc"
+                  d="M 28,155 A 192,135 0 0,1 392,155"
+                  fill="none"
+                />
+              </defs>
+              <text
+                fill="#FFFFFF"
+                fontFamily="'Inter', sans-serif"
+                fontSize="48"
+                fontWeight="700"
+                letterSpacing="0"
+              >
+                <textPath
+                  href="#hiUserArc"
+                  startOffset="41%"
+                  textAnchor="middle"
+                >
+                  Hi! User
+                </textPath>
+              </text>
+            </svg>
+
             <img
               src={maskotAdmin}
               alt="Maskot MeTIKcine"
-              className="w-[26rem] h-[26rem] sm:w-[30rem] sm:h-[30rem] max-w-full object-contain drop-shadow-md"
+              className="relative z-10 w-[26rem] h-[26rem] sm:w-[453px] sm:h-[453px] max-w-full object-contain drop-shadow-[0_0_26px_rgba(255,251,200,0.85)]"
             />
           </div>
-
-          <div className="hidden lg:block h-4" />
         </div>
 
         {/* Panel Kanan: Form Registrasi Admin */}
