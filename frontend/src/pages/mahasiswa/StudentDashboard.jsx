@@ -146,7 +146,7 @@ export default function StudentDashboard() {
               <img
                 src={currentBanners[0].image}
                 alt={currentBanners[0].title}
-                className="absolute inset-0 w-full h-full object-cover object-center"
+                className="absolute inset-0 w-full h-full object-cover object-center scale-[1.06]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
 
@@ -168,7 +168,7 @@ export default function StudentDashboard() {
               <img
                 src={currentBanners[1].image}
                 alt={currentBanners[1].title}
-                className="absolute inset-0 w-full h-full object-cover object-center"
+                className="absolute inset-0 w-full h-full object-cover object-center scale-[1.06]"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
 
