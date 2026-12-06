@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import donasiService from '../../services/donasiService';
 import { useAuth } from '../../context/AuthContext';
+import fotoDonasiImg from '../../assets/fotodonasi.png';
 
 const DONATION_STEPS = [
   {
@@ -396,16 +397,12 @@ export default function DonationsPage() {
 
       <div className="relative z-10 max-w-[1200px] mx-auto px-5 sm:px-10 pt-8 pb-20">
         {/* Hero Banner Donasi */}
-        <section className="w-full h-[210px] sm:h-[260px] rounded-2xl bg-[#D9D9D9] p-6 sm:p-10 flex flex-col justify-end shadow-xs">
-          <span className="inline-block w-fit mb-2 px-3.5 py-1 rounded-full bg-[#2864D8]/15 text-[#2864D8] text-xs font-semibold">
-            Program Donasi Kampus
-          </span>
-          <h1 className="text-xl sm:text-2xl font-bold text-gray-900">
-            Berbagi Obat Layak Pakai untuk Sesama Mahasiswa TIK
-          </h1>
-          <p className="text-xs sm:text-sm text-gray-600 mt-1 max-w-2xl">
-            Salurkan obat P3K tersegel maupun alat kesehatan yang masih berfungsi baik untuk membantu kebutuhan darurat di lingkungan Jurusan TIK PNJ.
-          </p>
+        <section className="w-full h-[220px] sm:h-[320px] lg:h-[380px] rounded-2xl overflow-hidden shadow-xs">
+          <img
+            src={fotoDonasiImg}
+            alt="Donasi Obat MeTIKcine"
+            className="w-[105%] max-w-none h-full object-cover object-left"
+          />
         </section>
 
         {/* Notifikasi Sukses setelah submit form */}

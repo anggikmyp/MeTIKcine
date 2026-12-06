@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import orangHelpImg from '../../assets/oranghelp.png';
 
 const FAQ_BY_TOPIC = {
   keamanan: [
@@ -154,9 +155,9 @@ export default function HelpPage() {
           <div className="md:col-span-6 flex md:justify-end">
             <div className="w-full max-w-[440px] h-[210px] sm:h-[235px] rounded-2xl overflow-hidden bg-[#95B5C4] shadow-xs">
               <img
-                src="https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=800&q=80"
+                src={orangHelpImg}
                 alt="Pusat Bantuan MeTIKcine"
-                className="w-full h-full object-cover object-center"
+                className="w-full h-full object-cover object-top"
               />
             </div>
           </div>

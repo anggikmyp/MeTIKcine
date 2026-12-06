@@ -2,6 +2,14 @@ import { useState, useEffect, useRef } from 'react';
 import obatService from '../../services/obatService';
 import transaksiService from '../../services/transaksiService';
 
+import betadineImg from '../../assets/betadine.jpg';
+import minyakKayuPutihImg from '../../assets/minyakkayuputih.png';
+import panadolImg from '../../assets/panadol.png';
+import pembalutImg from '../../assets/pembalut.jpg';
+import plasterImg from '../../assets/plaster.png';
+import promagImg from '../../assets/promag.jpg';
+import termometerImg from '../../assets/termometer.png';
+
 const CATEGORIES = [
   'Semua',
   'Demam & Sakit kepala',
@@ -17,11 +25,31 @@ const CATEGORIES = [
   'Obat Herbal',
 ];
 
+function getLocalMedicineImage(name = '') {
+  const normalized = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (normalized.includes('betadine')) return betadineImg;
+  if (normalized.includes('minyakkayuputih') || normalized.includes('kayuputih')) {
+    return minyakKayuPutihImg;
+  }
+  if (normalized.includes('panadol')) return panadolImg;
+  if (normalized.includes('pembalut')) return pembalutImg;
+  if (normalized.includes('plaster') || normalized.includes('plester')) {
+    return plasterImg;
+  }
+  if (normalized.includes('promag') || normalized.includes('promaag')) {
+    return promagImg;
+  }
+  if (normalized.includes('termometer') || normalized.includes('thermometer')) {
+    return termometerImg;
+  }
+  return null;
+}
+
 export default function MedicinesPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filterType, setFilterType] = useState('all'); // 'all' | 'pinjam' | 'sekali_pakai'
+  const [filterType, setFilterType] = useState('all'); 
   const [selectedCategory, setSelectedCategory] = useState('Semua');
 
   // State modal pengajuan pinjam / ambil
@@ -238,23 +266,29 @@ export default function MedicinesPage() {
             const stock = item.stock ?? item.quantity ?? 0;
             const isAvailable = stock > 0;
             const kind = (item.type || 'sekali_pakai').toLowerCase();
-            const imageSrc = item.image_url || item.imageUrl || item.image;
+            const imageSrc =
+              item.image_url ||
+              item.imageUrl ||
+              item.image ||
+              getLocalMedicineImage(item.name);
 
             return (
               <div key={item.id || item._id} className="flex flex-col">
                 {/* Kotak Gambar + Pil Status Tersedia/Habis di Bawah Gambar */}
                 <div className="relative">
-                  <div className="w-full aspect-square rounded-2xl bg-[#B3B3B3] overflow-hidden">
+                  <div className="w-full aspect-square rounded-2xl bg-white border border-gray-200 overflow-hidden flex items-center justify-center">
                     {imageSrc ? (
                       <img
                         src={imageSrc}
                         alt={item.name}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain p-3 mix-blend-multiply"
                       />
-                    ) : null}
+                    ) : (
+                      <div className="w-full h-full bg-[#B3B3B3]" />
+                    )}
                   </div>
 
-                  {/* Badge Tersedia / Habis menempel di bawah kotak abu-abu */}
+                  {/* Badge Tersedia / Habis menempel di bawah kotak gambar */}
                   <span
                     className={`absolute -bottom-2.5 left-4 px-4 py-0.5 rounded-full text-[11px] font-bold text-white shadow-xs ${
                       isAvailable ? 'bg-[#16A34A]' : 'bg-[#DC2626]'

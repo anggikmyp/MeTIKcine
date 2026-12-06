@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import whatsappIcon from '../assets/wa.png';
 import igIcon from '../assets/ig.png';
 import phoneIcon from '../assets/telephone.png';
+import womanAvatar from '../assets/woman.png';
 
 export default function MainLayout() {
   const { user, logout } = useAuth();
@@ -89,7 +90,7 @@ export default function MainLayout() {
               </nav>
             </div>
 
-            {/* Kanan: Profil Mahasiswa & Dropdown Menu */}
+            {/* Kanan: Profil Mahasiswa & Dropdown Logout */}
             <div className="relative">
               <button
                 type="button"
@@ -105,26 +106,16 @@ export default function MainLayout() {
                   </p>
                 </div>
                 <div className="h-10 w-10 rounded-full bg-white/20 border border-white/40 flex items-center justify-center overflow-hidden shrink-0">
-                  {user?.avatar ? (
-                    <img
-                      src={user.avatar}
-                      alt={displayName}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <svg
-                      viewBox="0 0 24 24"
-                      className="h-6 w-6 text-white"
-                      fill="currentColor"
-                    >
-                      <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.34 0-10 1.68-10 5v2.5h20v-2.5c0-3.32-6.66-5-10-5z" />
-                    </svg>
-                  )}
+                  <img
+                    src={user?.avatar || womanAvatar}
+                    alt={displayName}
+                    className="h-full w-full object-cover"
+                  />
                 </div>
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2.5 w-52 rounded-xl bg-white shadow-lg border border-gray-100 py-2 text-gray-800 z-40">
+                <div className="absolute right-0 mt-2.5 w-48 rounded-xl bg-white shadow-lg border border-gray-100 py-2 text-gray-800 z-40">
                   <div className="px-4 py-2 border-b border-gray-100 sm:hidden">
                     <p className="text-xs font-bold text-gray-900 truncate">
                       {displayName}
@@ -133,13 +124,6 @@ export default function MainLayout() {
                       {displaySub}
                     </p>
                   </div>
-                  <Link
-                    to="/transactions"
-                    onClick={() => setProfileMenuOpen(false)}
-                    className="block px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 transition"
-                  >
-                    Riwayat & Pengembalian
-                  </Link>
                   <button
                     type="button"
                     onClick={handleLogout}
@@ -276,15 +260,13 @@ export default function MainLayout() {
             <Link
               to="/admin/profile"
               title="Profil Saya"
-              className="h-[132px] w-[132px] rounded-full bg-white flex items-center justify-center shadow-sm hover:scale-[1.03] transition cursor-pointer"
+              className="h-[132px] w-[132px] rounded-full bg-white flex items-center justify-center shadow-sm hover:scale-[1.03] transition cursor-pointer overflow-hidden"
             >
-              <svg
-                viewBox="0 0 24 24"
-                className="h-[78px] w-[78px] text-[#2563EB]"
-                fill="currentColor"
-              >
-                <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2.5c-3.34 0-10 1.68-10 5v2.5h20v-2.5c0-3.32-6.66-5-10-5z" />
-              </svg>
+              <img
+                src={user?.avatar || womanAvatar}
+                alt="Profil Admin"
+                className="h-full w-full object-cover"
+              />
             </Link>
           </div>
 
