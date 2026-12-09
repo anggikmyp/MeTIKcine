@@ -14,12 +14,16 @@ const localImages = import.meta.glob(
 
 // Normalisasi nama agar mudah dicocokkan.
 function normalizeName(value = '') {
-  return value.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return String(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 }
 
 // Mengambil foto bawaan berdasarkan nama obat.
 function getLocalMedicineImage(name = '') {
   const medicineName = normalizeName(name);
+
+  if (!medicineName) return null;
 
   const aliases = {
     minyak_kayu_putih: ['minyakkayuputih', 'kayuputih'],
@@ -33,7 +37,7 @@ function getLocalMedicineImage(name = '') {
 
   let keywords = [];
 
-  for (const [key, values] of Object.entries(aliases)) {
+  for (const values of Object.values(aliases)) {
     if (
       values.some(
         (value) =>
@@ -70,18 +74,22 @@ function getLocalMedicineImage(name = '') {
 
 // Mengubah URL gambar menjadi URL lengkap.
 function getImageUrl(url) {
-  if (!url) return null;
+  if (!url || typeof url !== 'string') return null;
+
+  const value = url.trim();
+
+  if (!value) return null;
 
   if (
-    url.startsWith('http://') ||
-    url.startsWith('https://') ||
-    url.startsWith('blob:')
+    value.startsWith('http://') ||
+    value.startsWith('https://') ||
+    value.startsWith('blob:')
   ) {
-    return url;
+    return value;
   }
 
   const origin = API_ORIGIN.replace(/\/+$/, '');
-  const path = url.startsWith('/') ? url : `/${url}`;
+  const path = value.startsWith('/') ? value : `/${value}`;
 
   return `${origin}${path}`;
 }
@@ -91,6 +99,17 @@ function getMedicineImage(item) {
   return (
     getImageUrl(item.image_url) ||
     getLocalMedicineImage(item.name)
+  );
+}
+
+// Membaca pesan error dari backend.
+function getErrorMessage(err, fallback) {
+  return (
+    err.response?.data?.error?.message ||
+    err.response?.data?.message ||
+    err.response?.data?.error ||
+    err.message ||
+    fallback
   );
 }
 
@@ -116,21 +135,46 @@ export default function AdminMedicinesPage() {
 
   const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [fetching, setFetching] = useState(true);
 
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
+  // Membersihkan URL blob ketika preview berubah atau komponen dilepas.
+  useEffect(() => {
+    if (!preview || !preview.startsWith('blob:')) {
+      return undefined;
+    }
+
+    return () => {
+      URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
+
   // Mengambil data obat.
   const fetchMedicines = async () => {
-    try {
-      const response = await api.get('/medicines');
+    setFetching(true);
 
-      setMedicines(response.data.data || []);
+    try {
+      const response = await api.get('/admin/medicines');
+
+      const rows = response.data?.data;
+
+      setMedicines(Array.isArray(rows) ? rows : []);
+      setError('');
+
+      return true;
     } catch (err) {
       setError(
-        err.response?.data?.error?.message ||
-        'Gagal mengambil data obat dari server.'
+        getErrorMessage(
+          err,
+          'Gagal mengambil data obat dari server.'
+        )
       );
+
+      return false;
+    } finally {
+      setFetching(false);
     }
   };
 
@@ -138,17 +182,8 @@ export default function AdminMedicinesPage() {
     fetchMedicines();
   }, []);
 
-  // Membersihkan preview sementara.
-  const clearPreview = () => {
-    if (preview?.startsWith('blob:')) {
-      URL.revokeObjectURL(preview);
-    }
-  };
-
   // Reset form.
   const resetForm = () => {
-    clearPreview();
-
     setForm(initialForm);
     setPhoto(null);
     setPreview(null);
@@ -166,8 +201,6 @@ export default function AdminMedicinesPage() {
 
   // Membuka form edit.
   const openEditForm = (item) => {
-    clearPreview();
-
     setEditingId(item.id);
 
     setForm({
@@ -179,12 +212,22 @@ export default function AdminMedicinesPage() {
       usage_info: item.usage_info || '',
     });
 
-    setPreview(getMedicineImage(item));
     setPhoto(null);
+    setPreview(getMedicineImage(item));
 
     setError('');
     setSuccess('');
     setShowForm(true);
+  };
+
+  // Mengubah field form.
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
   };
 
   // Memilih foto.
@@ -193,9 +236,13 @@ export default function AdminMedicinesPage() {
 
     if (!file) return;
 
-    if (
-      !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
-    ) {
+    const allowedTypes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
       setError('Foto harus JPG, PNG, atau WEBP.');
       e.target.value = '';
       return;
@@ -207,8 +254,6 @@ export default function AdminMedicinesPage() {
       return;
     }
 
-    clearPreview();
-
     setPhoto(file);
     setPreview(URL.createObjectURL(file));
 
@@ -216,20 +261,45 @@ export default function AdminMedicinesPage() {
     setSuccess('');
   };
 
+  // Validasi form.
+  const validateForm = () => {
+    if (!form.name.trim()) {
+      return 'Nama obat wajib diisi.';
+    }
+
+    if (form.name.trim().length > 100) {
+      return 'Nama obat maksimal 100 karakter.';
+    }
+
+    if (!form.category.trim()) {
+      return 'Kategori wajib diisi.';
+    }
+
+    if (form.category.trim().length > 50) {
+      return 'Kategori maksimal 50 karakter.';
+    }
+
+    if (!['sekali_pakai', 'pinjam'].includes(form.type)) {
+      return 'Jenis obat tidak valid.';
+    }
+
+    const stock = Number(form.stock);
+
+    if (!Number.isInteger(stock) || stock < 0) {
+      return 'Stok harus berupa bilangan bulat minimal 0.';
+    }
+
+    return '';
+  };
+
   // Menyimpan obat.
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!form.name.trim()) {
-      setError('Nama obat wajib diisi.');
-      return;
-    }
+    const validationError = validateForm();
 
-    if (
-      Number(form.stock) < 0 ||
-      !Number.isInteger(Number(form.stock))
-    ) {
-      setError('Stok harus berupa angka minimal 0.');
+    if (validationError) {
+      setError(validationError);
       return;
     }
 
@@ -241,27 +311,28 @@ export default function AdminMedicinesPage() {
       const payload = new FormData();
 
       payload.append('name', form.name.trim());
-      payload.append('category', form.category);
+      payload.append('category', form.category.trim());
       payload.append('type', form.type);
-      payload.append('stock', String(form.stock));
-      payload.append('description', form.description);
-      payload.append('usage_info', form.usage_info);
+      payload.append('stock', String(Number(form.stock)));
+      payload.append('description', form.description.trim());
+      payload.append('usage_info', form.usage_info.trim());
 
       if (photo) {
         payload.append('image', photo);
       }
 
       if (editingId !== null) {
-        await api.put(`/medicines/${editingId}`, payload);
+        await api.put(
+          `/admin/medicines/${editingId}`,
+          payload
+        );
 
         setSuccess('Data obat berhasil diperbarui.');
       } else {
-        await api.post('/medicines', payload);
+        await api.post('/admin/medicines', payload);
 
         setSuccess('Obat berhasil ditambahkan.');
       }
-
-      clearPreview();
 
       setForm(initialForm);
       setPhoto(null);
@@ -270,11 +341,12 @@ export default function AdminMedicinesPage() {
       setShowForm(false);
 
       await fetchMedicines();
-
     } catch (err) {
       setError(
-        err.response?.data?.error?.message ||
-        'Gagal menyimpan data obat.'
+        getErrorMessage(
+          err,
+          'Gagal menyimpan data obat.'
+        )
       );
     } finally {
       setLoading(false);
@@ -293,16 +365,17 @@ export default function AdminMedicinesPage() {
     setSuccess('');
 
     try {
-      await api.delete(`/medicines/${item.id}`);
+      await api.delete(`/admin/medicines/${item.id}`);
 
       setSuccess('Obat berhasil dihapus.');
 
       await fetchMedicines();
-
     } catch (err) {
       setError(
-        err.response?.data?.error?.message ||
-        'Gagal menghapus data obat.'
+        getErrorMessage(
+          err,
+          'Gagal menghapus data obat.'
+        )
       );
     }
   };
@@ -311,18 +384,33 @@ export default function AdminMedicinesPage() {
   const filteredMedicines = medicines.filter((item) =>
     (item.name || '')
       .toLowerCase()
-      .includes(search.toLowerCase())
+      .includes(search.toLowerCase().trim())
   );
+
+  // Menangani gambar yang gagal dimuat.
+  const handleImageError = (e, item) => {
+    const imageElement = e.currentTarget;
+    const fallback = getLocalMedicineImage(item.name);
+
+    if (
+      fallback &&
+      imageElement.dataset.fallbackUsed !== 'true'
+    ) {
+      imageElement.dataset.fallbackUsed = 'true';
+      imageElement.src = fallback;
+      return;
+    }
+
+    imageElement.style.display = 'none';
+  };
 
   return (
     <div
       className="w-full"
       style={{ fontFamily: "'Inter', sans-serif" }}
     >
-
       {/* HEADER */}
       <div className="flex flex-wrap justify-between items-center gap-4 mb-7">
-
         <h1 className="text-[32px] sm:text-[36px] font-bold text-black">
           Daftar Obat
         </h1>
@@ -336,28 +424,31 @@ export default function AdminMedicinesPage() {
             + Tambah Obat
           </button>
         )}
-
       </div>
 
       {/* PESAN ERROR */}
       {error && (
-        <div className="mb-5 rounded-xl bg-red-50 border border-red-200 p-4 text-red-600">
+        <div
+          role="alert"
+          className="mb-5 rounded-xl bg-red-50 border border-red-200 p-4 text-red-600"
+        >
           {error}
         </div>
       )}
 
       {/* PESAN SUKSES */}
       {success && (
-        <div className="mb-5 rounded-xl bg-green-50 border border-green-200 p-4 text-green-700">
+        <div
+          role="status"
+          className="mb-5 rounded-xl bg-green-50 border border-green-200 p-4 text-green-700"
+        >
           {success}
         </div>
       )}
 
       {/* FORM TAMBAH DAN EDIT */}
       {showForm ? (
-
         <div className="rounded-2xl bg-white p-6 sm:p-10 shadow-sm border border-blue-100">
-
           <h2 className="text-2xl font-bold mb-7">
             {editingId !== null
               ? 'Edit Data Obat'
@@ -365,22 +456,22 @@ export default function AdminMedicinesPage() {
           </h2>
 
           <form onSubmit={handleSubmit} className="space-y-5">
-
             {/* NAMA OBAT */}
             <div>
-              <label className="block font-bold mb-2">
+              <label
+                htmlFor="medicine-name"
+                className="block font-bold mb-2"
+              >
                 Nama Obat
               </label>
 
               <input
+                id="medicine-name"
+                name="name"
                 required
+                maxLength={100}
                 value={form.name}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    name: e.target.value,
-                  })
-                }
+                onChange={handleChange}
                 className="w-full rounded-xl border p-3"
                 placeholder="Masukkan nama obat"
               />
@@ -388,38 +479,38 @@ export default function AdminMedicinesPage() {
 
             {/* KATEGORI DAN JENIS */}
             <div className="grid sm:grid-cols-2 gap-5">
-
               <div>
-                <label className="block font-bold mb-2">
+                <label
+                  htmlFor="medicine-category"
+                  className="block font-bold mb-2"
+                >
                   Kategori
                 </label>
 
                 <input
+                  id="medicine-category"
+                  name="category"
+                  maxLength={50}
                   value={form.category}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      category: e.target.value,
-                    })
-                  }
+                  onChange={handleChange}
                   className="w-full rounded-xl border p-3"
                   placeholder="Contoh: P3K"
                 />
               </div>
 
               <div>
-                <label className="block font-bold mb-2">
+                <label
+                  htmlFor="medicine-type"
+                  className="block font-bold mb-2"
+                >
                   Jenis Obat
                 </label>
 
                 <select
+                  id="medicine-type"
+                  name="type"
                   value={form.type}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      type: e.target.value,
-                    })
-                  }
+                  onChange={handleChange}
                   className="w-full rounded-xl border p-3"
                 >
                   <option value="sekali_pakai">
@@ -431,45 +522,45 @@ export default function AdminMedicinesPage() {
                   </option>
                 </select>
               </div>
-
             </div>
 
             {/* STOK */}
             <div>
-              <label className="block font-bold mb-2">
+              <label
+                htmlFor="medicine-stock"
+                className="block font-bold mb-2"
+              >
                 Stok
               </label>
 
               <input
+                id="medicine-stock"
+                name="stock"
                 type="number"
                 min="0"
+                step="1"
                 required
                 value={form.stock}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    stock: e.target.value,
-                  })
-                }
+                onChange={handleChange}
                 className="w-full rounded-xl border p-3"
               />
             </div>
 
             {/* DESKRIPSI */}
             <div>
-              <label className="block font-bold mb-2">
+              <label
+                htmlFor="medicine-description"
+                className="block font-bold mb-2"
+              >
                 Deskripsi
               </label>
 
               <textarea
+                id="medicine-description"
+                name="description"
                 rows="3"
                 value={form.description}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    description: e.target.value,
-                  })
-                }
+                onChange={handleChange}
                 className="w-full rounded-xl border p-3"
                 placeholder="Deskripsi obat"
               />
@@ -477,19 +568,19 @@ export default function AdminMedicinesPage() {
 
             {/* INFORMASI PENGGUNAAN */}
             <div>
-              <label className="block font-bold mb-2">
+              <label
+                htmlFor="medicine-usage"
+                className="block font-bold mb-2"
+              >
                 Informasi Penggunaan
               </label>
 
               <textarea
+                id="medicine-usage"
+                name="usage_info"
                 rows="3"
                 value={form.usage_info}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    usage_info: e.target.value,
-                  })
-                }
+                onChange={handleChange}
                 className="w-full rounded-xl border p-3"
                 placeholder="Cara penggunaan"
               />
@@ -497,16 +588,25 @@ export default function AdminMedicinesPage() {
 
             {/* FOTO OBAT */}
             <div>
-              <label className="block font-bold mb-2">
+              <label
+                htmlFor="medicine-image"
+                className="block font-bold mb-2"
+              >
                 Foto Obat
               </label>
 
               <input
+                id="medicine-image"
                 type="file"
                 accept="image/png,image/jpeg,image/webp"
                 onChange={handlePhotoChange}
                 className="block w-full"
               />
+
+              <p className="text-xs text-gray-500 mt-2">
+                Format JPG, PNG, atau WEBP. Maksimal 2 MB.
+                Kosongkan jika tidak ingin mengganti foto.
+              </p>
 
               {preview && (
                 <div className="mt-4">
@@ -525,7 +625,6 @@ export default function AdminMedicinesPage() {
 
             {/* TOMBOL */}
             <div className="flex flex-wrap justify-end gap-3 pt-4">
-
               <button
                 type="button"
                 onClick={resetForm}
@@ -540,19 +639,17 @@ export default function AdminMedicinesPage() {
                 disabled={loading}
                 className="rounded-xl bg-blue-600 px-6 py-3 text-white font-bold hover:bg-blue-700 disabled:opacity-50"
               >
-                {loading ? 'Menyimpan...' : 'Simpan'}
+                {loading
+                  ? 'Menyimpan...'
+                  : editingId !== null
+                    ? 'Simpan Perubahan'
+                    : 'Simpan'}
               </button>
-
             </div>
-
           </form>
         </div>
-
       ) : (
-
-        /* DAFTAR PRODUK */
         <>
-
           {/* PENCARIAN */}
           <input
             type="text"
@@ -562,24 +659,22 @@ export default function AdminMedicinesPage() {
             className="mb-7 w-full rounded-xl border border-blue-400 bg-white p-4"
           />
 
-          {medicines.length === 0 ? (
-
+          {/* LOADING */}
+          {fetching ? (
+            <div className="rounded-xl bg-white p-10 text-center text-gray-500">
+              Memuat data obat...
+            </div>
+          ) : medicines.length === 0 ? (
             <div className="rounded-xl bg-white p-10 text-center text-gray-500">
               Belum ada data obat di database.
             </div>
-
           ) : filteredMedicines.length === 0 ? (
-
             <div className="py-10 text-center text-gray-500">
               Obat tidak ditemukan.
             </div>
-
           ) : (
-
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-
               {filteredMedicines.map((item) => {
-
                 const image = getMedicineImage(item);
 
                 return (
@@ -587,41 +682,22 @@ export default function AdminMedicinesPage() {
                     key={item.id}
                     className="rounded-xl bg-white border border-gray-200 p-4 shadow-sm"
                   >
-
                     {/* FOTO PRODUK */}
                     <div className="h-44 flex items-center justify-center mb-4 bg-gray-50 rounded-lg overflow-hidden">
-
                       {image ? (
-
                         <img
                           src={image}
                           alt={item.name}
                           className="h-full w-full object-contain p-3"
-                          onError={(e) => {
-                            const fallback = getLocalMedicineImage(
-                              item.name
-                            );
-
-                            if (
-                              fallback &&
-                              e.currentTarget.src !==
-                                new URL(fallback, window.location.href).href
-                            ) {
-                              e.currentTarget.src = fallback;
-                            } else {
-                              e.currentTarget.style.display = 'none';
-                            }
-                          }}
+                          onError={(e) =>
+                            handleImageError(e, item)
+                          }
                         />
-
                       ) : (
-
                         <span className="text-gray-400">
                           Tidak ada foto
                         </span>
-
                       )}
-
                     </div>
 
                     {/* INFORMASI PRODUK */}
@@ -630,15 +706,14 @@ export default function AdminMedicinesPage() {
                     </h2>
 
                     <p className="text-sm text-gray-500 mt-1">
-                      Kategori: {item.category}
+                      Kategori: {item.category || 'Umum'}
                     </p>
 
                     <p className="text-sm text-gray-500">
-                      Jenis: {
-                        item.type === 'pinjam'
-                          ? 'Pinjam'
-                          : 'Sekali Pakai'
-                      }
+                      Jenis:{' '}
+                      {item.type === 'pinjam'
+                        ? 'Pinjam'
+                        : 'Sekali Pakai'}
                     </p>
 
                     <p className="font-bold mt-3">
@@ -660,7 +735,6 @@ export default function AdminMedicinesPage() {
 
                     {/* TOMBOL EDIT DAN HAPUS */}
                     <div className="flex gap-2 mt-5">
-
                       <button
                         type="button"
                         onClick={() => openEditForm(item)}
@@ -676,21 +750,14 @@ export default function AdminMedicinesPage() {
                       >
                         Hapus
                       </button>
-
                     </div>
-
                   </div>
                 );
               })}
-
             </div>
-
           )}
-
         </>
-
       )}
-
     </div>
   );
 }
