@@ -4,270 +4,187 @@ const db = require('../../db');
 const { wrap } = require('../../lib/util');
 const { requireLogin, requireRole } = require('../../middleware/auth');
 const {
-  MED_TYPES,
   invalid,
   notFound,
   idParam,
   str,
-  medicine,
-  conflict,
 } = require('../../lib/api');
-const { uploadImage, imageUrl, removeFile } = require('../../lib/upload');
 
-// GET: Menampilkan semua obat
-router.get('/medicines', requireLogin, wrap(async (req, res) => {
-  const type = str(req.query.type);
-  const q = str(req.query.q);
-  const category = str(req.query.category);
+const DAILY_QUOTA = Number(process.env.DAILY_QUOTA || 5);
+const MAX_LOAN_DAYS = Number(process.env.MAX_LOAN_DAYS || 7);
 
-  if (type && !MED_TYPES.includes(type)) {
-    invalid(['Jenis obat tidak valid.']);
-  }
+function today() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
 
-  let sql = 'SELECT * FROM db_mtc_medicine WHERE 1=1';
-  const params = [];
+  return `${year}-${month}-${day}`;
+}
 
-  if (type) {
-    sql += ' AND type = ?';
-    params.push(type);
-  }
+function addDays(date, days) {
+  const result = new Date(`${date}T00:00:00`);
+  result.setDate(result.getDate() + days);
 
-  if (q) {
-    sql += ' AND (name LIKE ? OR description LIKE ?)';
-    params.push(`%${q}%`, `%${q}%`);
-  }
+  const year = result.getFullYear();
+  const month = String(result.getMonth() + 1).padStart(2, '0');
+  const day = String(result.getDate()).padStart(2, '0');
 
-  if (category) {
-    sql += ' AND category = ?';
-    params.push(category);
-  }
+  return `${year}-${month}-${day}`;
+}
 
-  if (str(req.query.available) === '1') {
-    sql += ' AND stock > 0';
-  }
+function isDate(value) {
+  if (typeof value !== 'string') return false;
 
-  const [rows] = await db.query(sql + ' ORDER BY name', params);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
 
-  res.json({
-    data: rows.map(medicine),
-  });
-}));
+  const date = new Date(`${value}T00:00:00`);
 
-// GET: Menampilkan kategori obat
-router.get('/medicines/categories', requireLogin, wrap(async (req, res) => {
-  const type = str(req.query.type);
-
-  if (type && !MED_TYPES.includes(type)) {
-    invalid(['Jenis obat tidak valid.']);
-  }
-
-  const [rows] = type
-    ? await db.query(
-        'SELECT DISTINCT category FROM db_mtc_medicine WHERE type = ? ORDER BY category',
-        [type]
-      )
-    : await db.query(
-        'SELECT DISTINCT category FROM db_mtc_medicine ORDER BY category'
-      );
-
-  res.json({
-    data: rows.map(row => row.category),
-  });
-}));
-
-// GET: Detail satu obat
-router.get('/medicines/:id', requireLogin, wrap(async (req, res) => {
-  const id = idParam(req);
-
-  const [[row]] = await db.query(
-    'SELECT * FROM db_mtc_medicine WHERE id = ?',
-    [id]
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value
   );
+}
 
-  if (!row) notFound('Obat');
-
-  res.json({
-    data: medicine(row),
-  });
-}));
-
-// CREATE: Tambah obat baru
+// CREATE: Pengajuan pengambilan atau peminjaman obat
 router.post(
-  '/medicines',
-  requireRole('admin'),
-  uploadImage,
+  '/transactions',
+  requireRole('mahasiswa'),
   wrap(async (req, res) => {
-    const name = str(req.body.name);
-    const category = str(req.body.category) || 'Umum';
-    const type = str(req.body.type) || 'sekali_pakai';
-    const description = str(req.body.description);
-    const usageInfo = str(req.body.usage_info);
-    const stock = Number(req.body.stock);
+    const uid = req.user.id;
 
-    const errors = [];
+    const medicine_id = parseInt(
+      req.body.medicine_id ?? req.body.obat_id,
+      10
+    );
 
-    if (!name) errors.push('Nama obat wajib diisi.');
-    if (!MED_TYPES.includes(type)) errors.push('Jenis obat tidak valid.');
-    if (!Number.isInteger(stock) || stock < 0) {
-      errors.push('Stok harus berupa angka minimal 0.');
+    const qty = parseInt(
+      req.body.qty ??
+      req.body.quantity ??
+      req.body.jumlah,
+      10
+    );
+
+    const reason = (
+      req.body.reason ||
+      req.body.alasan ||
+      req.body.notes ||
+      ''
+    ).trim();
+
+    if (!medicine_id || medicine_id < 1) {
+      invalid(['Obat wajib dipilih.']);
     }
 
-    if (errors.length) {
-      if (req.file) removeFile(imageUrl(req.file));
-      invalid(errors);
-    }
-
-    const photo = imageUrl(req.file);
-
-    const [result] = await db.query(
-      `INSERT INTO db_mtc_medicine
-       (name, category, type, description, usage_info, image_url, stock)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        name,
-        category,
-        type,
-        description || null,
-        usageInfo || null,
-        photo,
-        stock,
-      ]
-    );
-
-    const [[created]] = await db.query(
+    const [[med]] = await db.query(
       'SELECT * FROM db_mtc_medicine WHERE id = ?',
-      [result.insertId]
+      [medicine_id]
     );
 
-    res.status(201).json({
-      message: 'Obat berhasil ditambahkan.',
-      data: medicine(created),
-    });
-  })
-);
-
-// UPDATE: Mengubah data obat
-router.put(
-  '/medicines/:id',
-  requireRole('admin'),
-  uploadImage,
-  wrap(async (req, res) => {
-    const id = idParam(req);
-
-    const [[oldMedicine]] = await db.query(
-      'SELECT * FROM db_mtc_medicine WHERE id = ?',
-      [id]
-    );
-
-    if (!oldMedicine) {
-      if (req.file) removeFile(imageUrl(req.file));
+    if (!med) {
       notFound('Obat');
     }
 
-    const name = str(req.body.name ?? oldMedicine.name);
-    const category = str(req.body.category ?? oldMedicine.category);
-    const type = str(req.body.type ?? oldMedicine.type);
-    const description = str(
-      req.body.description ?? oldMedicine.description
-    );
-    const usageInfo = str(
-      req.body.usage_info ?? oldMedicine.usage_info
-    );
-    const stock = Number(req.body.stock ?? oldMedicine.stock);
+    const type = ['ambil', 'pinjam'].includes(req.body.type)
+      ? req.body.type
+      : med.type === 'pinjam'
+        ? 'pinjam'
+        : 'ambil';
+
+    const expectedMedType =
+      type === 'ambil' ? 'sekali_pakai' : 'pinjam';
+
+    if (med.type !== expectedMedType) {
+      invalid(['Obat tidak sesuai dengan jenis pengajuan.']);
+    }
+
+    const pickup_date = req.body.pickup_date || today();
+
+    const due_date =
+      type === 'pinjam'
+        ? req.body.due_date || addDays(pickup_date, MAX_LOAN_DAYS)
+        : null;
 
     const errors = [];
 
-    if (!name) errors.push('Nama obat wajib diisi.');
-    if (!MED_TYPES.includes(type)) errors.push('Jenis obat tidak valid.');
-    if (!Number.isInteger(stock) || stock < 0) {
-      errors.push('Stok harus berupa angka minimal 0.');
-    }
-
-    if (errors.length) {
-      if (req.file) removeFile(imageUrl(req.file));
-      invalid(errors);
-    }
-
-    const photo = req.file
-      ? imageUrl(req.file)
-      : oldMedicine.image_url;
-
-    await db.query(
-      `UPDATE db_mtc_medicine
-       SET name = ?,
-           category = ?,
-           type = ?,
-           description = ?,
-           usage_info = ?,
-           image_url = ?,
-           stock = ?
-       WHERE id = ?`,
-      [
-        name,
-        category,
-        type,
-        description || null,
-        usageInfo || null,
-        photo,
-        stock,
-        id,
-      ]
-    );
-
-    if (req.file && oldMedicine.image_url) {
-      removeFile(oldMedicine.image_url);
-    }
-
-    const [[updated]] = await db.query(
-      'SELECT * FROM db_mtc_medicine WHERE id = ?',
-      [id]
-    );
-
-    res.json({
-      message: 'Data obat berhasil diperbarui.',
-      data: medicine(updated),
-    });
-  })
-);
-
-// DELETE: Menghapus obat
-router.delete(
-  '/medicines/:id',
-  requireRole('admin'),
-  wrap(async (req, res) => {
-    const id = idParam(req);
-
-    const [[oldMedicine]] = await db.query(
-      'SELECT * FROM db_mtc_medicine WHERE id = ?',
-      [id]
-    );
-
-    if (!oldMedicine) notFound('Obat');
-
-    const [[usage]] = await db.query(
-      `SELECT
-        (SELECT COUNT(*) FROM db_mtc_transaction WHERE medicine_id = ?) AS transactions,
-        (SELECT COUNT(*) FROM db_mtc_donation WHERE medicine_id = ?) AS donations`,
-      [id, id]
-    );
-
-    if (Number(usage.transactions) > 0 || Number(usage.donations) > 0) {
-      conflict(
-        'Obat tidak bisa dihapus karena sudah memiliki riwayat transaksi atau donasi. Silakan ubah stok menjadi 0 jika obat tidak digunakan lagi.'
+    if (!Number.isInteger(qty) || qty < 1) {
+      errors.push('Jumlah minimal 1.');
+    } else if (qty > Number(med.stock)) {
+      errors.push(
+        `Jumlah melebihi stok yang tersedia (${med.stock}).`
       );
     }
 
-    await db.query(
-      'DELETE FROM db_mtc_medicine WHERE id = ?',
-      [id]
-    );
-
-    if (oldMedicine.image_url) {
-      removeFile(oldMedicine.image_url);
+    if (!reason) {
+      errors.push('Keperluan / keluhan wajib diisi.');
     }
 
-    res.json({
-      message: 'Obat berhasil dihapus.',
+    const pickOk =
+      isDate(pickup_date) && pickup_date >= today();
+
+    if (!pickOk) {
+      errors.push(
+        'Tanggal pengambilan tidak valid atau sudah lewat.'
+      );
+    }
+
+    if (type === 'ambil' && Number.isInteger(qty) && qty >= 1) {
+      const [[u]] = await db.query(
+        `SELECT COALESCE(SUM(qty), 0) AS used
+         FROM db_mtc_transaction
+         WHERE user_id = ?
+           AND type = 'ambil'
+           AND DATE(created_at) = ?
+           AND status NOT IN ('ditolak', 'dibatalkan')`,
+        [uid, today()]
+      );
+
+      if (Number(u.used) + qty > DAILY_QUOTA) {
+        errors.push(
+          `Kuota pengambilan harian ${DAILY_QUOTA} item (hari ini sudah ${u.used}).`
+        );
+      }
+    }
+
+    if (
+      type === 'pinjam' &&
+      (
+        !pickOk ||
+        !isDate(due_date) ||
+        due_date < pickup_date ||
+        due_date > addDays(pickup_date, MAX_LOAN_DAYS)
+      )
+    ) {
+      errors.push(
+        `Tanggal pengembalian harus sesudah tanggal ambil dan maksimal ${MAX_LOAN_DAYS} hari.`
+      );
+    }
+
+    if (errors.length) {
+      invalid(errors);
+    }
+
+    const [ins] = await db.query(
+      `INSERT INTO db_mtc_transaction
+       (user_id, medicine_id, type, qty, reason, pickup_date, due_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        uid,
+        med.id,
+        type,
+        qty,
+        reason,
+        pickup_date,
+        due_date
+      ]
+    );
+
+    res.status(201).json({
+      data: {
+        id: ins.insertId,
+        status: 'menunggu',
+        message: 'Pengajuan terkirim dengan status Menunggu Persetujuan.'
+      }
     });
   })
 );
