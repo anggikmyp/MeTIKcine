@@ -1,0 +1,43 @@
+//terminal divscode
+git checkout main
+git pull origin main
+cd backend
+npm install
+
+//tambah terminal divscode
+cd ../frontend -> kalo gabisa masuk ke path cari tau dulu
+npm install
+
+//buat file .env di backend/.env
+isinya: 
+
+PORT=3000
+# Alamat frontend yang boleh memanggil API ini. Pisahkan dengan koma kalau lebih dari satu.
+CORS_ORIGIN=http://localhost:5173
+JWT_SECRET=ganti-dengan-string-acak-yang-panjang
+DB_HOST=localhost
+DB_USER=root
+DB_PASSWORD=
+DB_NAME=matikcine
+
+# Kosongkan untuk menonaktifkan pembatasan domain email
+ALLOWED_EMAIL_DOMAIN=mhsw.pnj.ac.id
+
+# Item TBD di SRS (Lampiran C), bisa diubah kapan saja
+DAILY_QUOTA=3
+MAX_LOAN_DAYS=7
+LOW_STOCK=5
+
+
+Import Database SQL:
+Nyalakan MySQL di Laragon / XAMPP temanmu.
+2. Buat database kosong sesuai nama DB_NAME di .env.
+3. Import file .sql terbaru (pastikan tabel db_mtc_users sudah punya kolom avatar seperti yang baru ditambahkan).
+
+Terminal 1 (Backend):
+cd backend
+npm run dev
+
+Terminal 2 (Frontend):
+cd frontend
+npm run dev
