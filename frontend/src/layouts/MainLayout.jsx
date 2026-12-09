@@ -21,7 +21,6 @@ export default function MainLayout() {
   const adminMenus = [
     { label: 'Dashboard', to: '/admin', exact: true },
     { label: 'Daftar Obat', to: '/admin/medicines', exact: true },
-    { label: 'Tambah Obat', to: '/admin/medicines?action=add', exact: false },
     { label: 'Detail Pengajuan', to: '/admin/transactions', exact: true },
     { label: 'Pengembalian', to: '/admin/transactions?tab=returns', exact: false },
     { label: 'Donasi', to: '/admin/donations', exact: true },
