@@ -1,3 +1,4 @@
+
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -6,6 +7,22 @@ import igIcon from '../assets/ig.png';
 import phoneIcon from '../assets/telephone.png';
 import womanAvatar from '../assets/woman.png';
 import bebekAvatar from '../assets/fotobebek.jpg';
+import { API_ORIGIN } from '../services/api';
+
+// Mengubah alamat foto dari database menjadi URL yang bisa dibuka browser.
+const resolveAvatarUrl = (avatar) => {
+  if (!avatar) return null;
+
+  if (
+    avatar.startsWith('http://') ||
+    avatar.startsWith('https://') ||
+    avatar.startsWith('blob:')
+  ) {
+    return avatar;
+  }
+
+  return `${API_ORIGIN}${avatar.startsWith('/') ? '' : '/'}${avatar}`;
+};
 
 export default function MainLayout() {
   const { user, logout } = useAuth();
@@ -39,17 +56,24 @@ export default function MainLayout() {
 
   const checkMenuActive = (item) => {
     const currentFull = `${location.pathname}${location.search}`;
+
     if (item.to.includes('?')) {
       return currentFull === item.to;
     }
+
     if (item.exact) {
       return location.pathname === item.to && !location.search;
     }
+
     return location.pathname.startsWith(item.to);
   };
 
+  // =========================
+  // TAMPILAN MAHASISWA
+  // =========================
   if (isStudent) {
     const displayName = user?.name || user?.username || 'Caelune Anzieta';
+
     const displaySub = user?.prodi
       ? `Mahasiswa ${user.prodi}`
       : 'Mahasiswa Jurusan TIK';
@@ -59,10 +83,8 @@ export default function MainLayout() {
         style={{ fontFamily: "'Inter', sans-serif" }}
         className="min-h-screen w-full bg-white flex flex-col justify-between"
       >
-        {/* Top Navbar Biru */}
         <header className="w-full bg-[#1D63DC] text-white shadow-sm sticky top-0 z-30">
           <div className="max-w-[1380px] mx-auto px-5 sm:px-10 h-[76px] flex items-center justify-between gap-4">
-            {/* Kiri: Brand + Menu Navigasi */}
             <div className="flex items-center gap-6 lg:gap-12">
               <Link
                 to="/dashboard"
@@ -74,6 +96,7 @@ export default function MainLayout() {
               <nav className="hidden md:flex items-center gap-2 lg:gap-3">
                 {studentTopMenus.map((item) => {
                   const isActive = location.pathname === item.to;
+
                   return (
                     <NavLink
                       key={item.label}
@@ -91,7 +114,6 @@ export default function MainLayout() {
               </nav>
             </div>
 
-            {/* Kanan: Profil Mahasiswa & Dropdown Logout */}
             <div className="relative">
               <button
                 type="button"
@@ -102,15 +124,20 @@ export default function MainLayout() {
                   <p className="text-[13px] font-semibold text-white group-hover:underline">
                     {displayName}
                   </p>
+
                   <p className="text-[10px] text-white/85 mt-0.5">
                     {displaySub}
                   </p>
                 </div>
+
                 <div className="h-10 w-10 rounded-full bg-white/20 border border-white/40 flex items-center justify-center overflow-hidden shrink-0">
                   <img
-                    src={user?.avatar || womanAvatar}
+                    src={resolveAvatarUrl(user?.avatar) || womanAvatar}
                     alt={displayName}
                     className="h-full w-full object-cover"
+                    onError={(e) => {
+                      e.currentTarget.src = womanAvatar;
+                    }}
                   />
                 </div>
               </button>
@@ -121,10 +148,12 @@ export default function MainLayout() {
                     <p className="text-xs font-bold text-gray-900 truncate">
                       {displayName}
                     </p>
+
                     <p className="text-[11px] text-gray-500 truncate">
                       {displaySub}
                     </p>
                   </div>
+
                   <button
                     type="button"
                     onClick={handleLogout}
@@ -137,10 +166,10 @@ export default function MainLayout() {
             </div>
           </div>
 
-          {/* Navigasi Mobile */}
           <nav className="flex md:hidden items-center justify-around border-t border-white/15 px-3 py-2 text-xs">
             {studentTopMenus.map((item) => {
               const isActive = location.pathname === item.to;
+
               return (
                 <NavLink
                   key={item.label}
@@ -158,12 +187,10 @@ export default function MainLayout() {
           </nav>
         </header>
 
-        {/* Area Konten Halaman Mahasiswa */}
         <main className="flex-1 w-full">
           <Outlet />
         </main>
 
-        {/* Footer Gradien Biru ke Hijau sesuai desain Figma */}
         <footer
           className="w-full text-white pt-10 pb-6 px-6 sm:px-12 select-none"
           style={{
@@ -173,21 +200,18 @@ export default function MainLayout() {
         >
           <div className="max-w-[1160px] mx-auto">
             <div className="grid grid-cols-1 sm:grid-cols-3 items-center gap-4 pb-8">
-              {/* Kiri: Brand */}
               <div className="text-left">
                 <span className="text-[22px] sm:text-[24px] font-bold tracking-tight">
                   MeTIKcine
                 </span>
               </div>
 
-              {/* Tengah: Tagline persis di tengah */}
               <div className="sm:text-center">
                 <span className="text-[18px] sm:text-[21px] font-bold text-white whitespace-nowrap">
                   Saling Jaga Kesehatan Kampus
                 </span>
               </div>
 
-              {/* Kanan: 3 Lingkaran Putih rapat */}
               <div className="flex items-center sm:justify-end gap-2">
                 <a
                   href="https://wa.me/6286578962567"
@@ -242,12 +266,14 @@ export default function MainLayout() {
     );
   }
 
+  // =========================
+  // TAMPILAN ADMIN
+  // =========================
   return (
     <div
       style={{ fontFamily: "'Inter', sans-serif" }}
       className="min-h-screen w-full bg-white flex flex-col md:flex-row"
     >
-      {/* Sidebar Kiri: Gradasi Biru ke Hijau Toska */}
       <aside
         className="w-full md:w-[270px] lg:w-[285px] shrink-0 flex flex-col justify-between py-10 px-7 text-white select-none"
         style={{
@@ -256,7 +282,6 @@ export default function MainLayout() {
         }}
       >
         <div>
-          {/* Lingkaran Avatar Profil Admin */}
           <div className="flex flex-col items-center mb-10">
             <Link
               to="/admin/profile"
@@ -264,17 +289,20 @@ export default function MainLayout() {
               className="h-[132px] w-[132px] rounded-full bg-white flex items-center justify-center shadow-sm hover:scale-[1.03] transition cursor-pointer overflow-hidden"
             >
               <img
-                src={bebekAvatar}
+                src={resolveAvatarUrl(user?.avatar || user?.photo) || bebekAvatar}
                 alt="Profil Admin"
                 className="h-full w-full object-cover"
+                onError={(e) => {
+                  e.currentTarget.src = bebekAvatar;
+                }}
               />
             </Link>
           </div>
 
-          {/* Daftar Menu Navigasi */}
           <nav className="flex flex-col space-y-2.5 pl-2">
             {adminMenus.map((item) => {
               const active = checkMenuActive(item);
+
               return (
                 <NavLink
                   key={item.label}
@@ -303,7 +331,6 @@ export default function MainLayout() {
         </div>
       </aside>
 
-      {/* Area Konten Utama Kanan */}
       <main className="flex-1 bg-white px-6 sm:px-12 lg:px-14 py-10 overflow-x-auto">
         <Outlet />
       </main>

@@ -114,8 +114,9 @@ router.post(
         : req.body.type === "ambil"
           ? "ambil"
           : "";
-    const qty = parseInt(req.body.qty, 10);
-    const reason = (req.body.reason || "").trim();
+    const qty = parseInt(req.body.qty ?? req.body.quantity, 10);
+    const reason = (req.body.reason ?? req.body.notes ?? "").trim();
+
     const pickup_date = req.body.pickup_date;
     const due_date = req.body.due_date || null;
 

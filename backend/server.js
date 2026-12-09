@@ -10,28 +10,27 @@ if (!process.env.JWT_SECRET) {
   process.exit(1);
 }
 
-fs.mkdirSync(path.join(__dirname, 'public', 'uploads'), { recursive: true });
+const publicUploadsDir = path.join(__dirname, 'public', 'uploads');
+const rootUploadsDir = path.join(__dirname, 'uploads');
+fs.mkdirSync(path.join(publicUploadsDir, 'avatars'), { recursive: true });
+fs.mkdirSync(path.join(rootUploadsDir, 'avatars'), { recursive: true });
 
 const app = express();
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 const origins = (process.env.CORS_ORIGIN || '').split(',').map(s => s.trim()).filter(Boolean);
 app.use(cors({ origin: origins.length ? origins : true }));
 app.use(express.json());
-app.use('/uploads', express.static(path.join(__dirname, 'public', 'uploads')));
+app.use('/uploads', express.static(publicUploadsDir));
+app.use('/uploads', express.static(rootUploadsDir));
 
 app.get('/api/v1/health', (req, res) => res.json({ data: { status: 'ok' } }));
 
-// Semua file di routes/api/*.js otomatis dipasang di /api/v1.
-// Jadi Backend A dan B cukup membuat file baru, tidak perlu mengedit server.js lagi
-// (ini mencegah konflik git). PENTING: jangan pakai router.use(requireRole(...)) di file
-// ini, pasang middleware per-route supaya tidak ikut menghadang route file lain.
 const apiDir = path.join(__dirname, 'routes', 'api');
 fs.readdirSync(apiDir)
   .filter((f) => f.endsWith('.js'))
   .sort()
   .forEach((f) => app.use('/api/v1', require(path.join(apiDir, f))));
 
-// Semua endpoint admin ada di folder routes/api/admin/ (di-load otomatis oleh index.js di sana)
 app.use('/api/v1/admin', require('./routes/api/admin'));
 
 app.use((req, res) =>

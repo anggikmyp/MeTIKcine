@@ -6,7 +6,12 @@ const AuthContext = createContext(null);
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem('user');
-    return saved ? JSON.parse(saved) : null;
+    if (!saved || saved === 'undefined') return null;
+    try {
+      return JSON.parse(saved);
+    } catch {
+      return null;
+    }
   });
   const [loading, setLoading] = useState(true);
 
@@ -17,16 +22,17 @@ export const AuthProvider = ({ children }) => {
         setLoading(false);
         return;
       }
-      if (token === 'dev-preview-token') {
-        setLoading(false);
-        return;
-      }
       try {
-        const userData = await authService.getMe();
-        setUser(userData);
-        localStorage.setItem('user', JSON.stringify(userData));
+        const res = await authService.getMe();
+        const userData = res?.user || res?.data || res;
+        if (userData) {
+          setUser(userData);
+          localStorage.setItem('user', JSON.stringify(userData));
+        }
       } catch {
         authService.logout();
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
         setUser(null);
       } finally {
         setLoading(false);
@@ -36,27 +42,18 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const login = async (credentials) => {
-    try {
-      const res = await authService.login(credentials);
-      const userData = res?.user || res;
-      if (userData) setUser(userData);
-      return userData;
-    } catch (err) {
-      if (!err.response) {
-        const isAdminEmail = credentials.email?.toLowerCase().includes('admin');
-        const mockUser = {
-          name: isAdminEmail ? 'Admin MeTIKcine' : 'Satrio Eko Saputra',
-          email: credentials.email || 'satrio@pnj.ac.id',
-          nim: isAdminEmail ? null : '2507431082',
-          role: isAdminEmail ? 'admin' : 'mahasiswa',
-        };
-        localStorage.setItem('token', 'dev-preview-token');
-        localStorage.setItem('user', JSON.stringify(mockUser));
-        setUser(mockUser);
-        return mockUser;
-      }
-      throw err;
+    const res = await authService.login(credentials);
+    const token = res?.token || res?.data?.token;
+    const userData = res?.user || res?.data?.user || res?.data || res;
+
+    if (token) {
+      localStorage.setItem('token', token);
     }
+    if (userData) {
+      setUser(userData);
+      localStorage.setItem('user', JSON.stringify(userData));
+    }
+    return userData;
   };
 
   const register = async (userData) => {
@@ -65,6 +62,8 @@ export const AuthProvider = ({ children }) => {
 
   const logout = () => {
     authService.logout();
+    localStorage.removeItem('token');
+    localStorage.removeItem('user');
     setUser(null);
   };
 
