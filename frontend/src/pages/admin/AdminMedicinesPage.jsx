@@ -178,6 +178,12 @@ export default function AdminMedicinesPage() {
     }
   }, [isAddMode]);
 
+  const openAddView = () => {
+    setEditingMedicine(null);
+    setFeedback({ type: '', text: '' });
+    setSearchParams({ action: 'add' });
+  };
+
   const handlePhotoChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -569,9 +575,19 @@ export default function AdminMedicinesPage() {
 
   return (
     <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
-      <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-6">
-        Daftar Obat
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+        <h1 className="text-[32px] sm:text-[36px] font-bold text-black">
+          Daftar Obat
+        </h1>
+
+        <button
+          type="button"
+          onClick={openAddView}
+          className="h-[42px] px-5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-[14px] font-bold shadow-sm transition cursor-pointer"
+        >
+          + Tambah Obat
+        </button>
+      </div>
 
       <div className="relative w-full mb-8">
         <span className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-[#2563EB]">
