@@ -7,45 +7,45 @@ const { notify } = require("../../lib/notify");
 const DAILY_QUOTA = parseInt(process.env.DAILY_QUOTA, 10) || 3;
 const MAX_LOAN_DAYS = parseInt(process.env.MAX_LOAN_DAYS, 10) || 7;
 
-// GET /api/v1/student/dashboard (Ringkasan beranda mahasiswa)
-router.get(
-  "/student/dashboard",
-  requireRole("mahasiswa"),
-  wrap(async (req, res) => {
-    const uid = req.user.id;
-    const [featured_medicines] = await db.query(
-      "SELECT * FROM db_mtc_medicine WHERE stock > 0 ORDER BY stock DESC, name LIMIT 6",
-    );
-    const [recent_transactions] = await db.query(
-      `SELECT t.*, m.name AS medicine_name FROM db_mtc_transaction t
-       JOIN db_mtc_medicine m ON m.id = t.medicine_id
-      WHERE t.user_id = ? ORDER BY t.updated_at DESC LIMIT 5`,
-      [uid],
-    );
-    const [[c]] = await db.query(
-      `SELECT SUM(type='ambil' AND status IN ('menunggu','disetujui')) AS ambil,
-            SUM(type='pinjam' AND status IN ('menunggu','disetujui','diserahkan')) AS pinjam
-       FROM db_mtc_transaction WHERE user_id = ?`,
-      [uid],
-    );
-    const [[d]] = await db.query(
-      "SELECT COUNT(*) AS n FROM db_mtc_donation WHERE user_id = ? AND status = 'menunggu'",
-      [uid],
-    );
+// Handler bersama untuk /transactions/dashboard dan /student/dashboard
+const getStudentDashboard = wrap(async (req, res) => {
+  const uid = req.user.id;
+  const [featured_medicines] = await db.query(
+    "SELECT * FROM db_mtc_medicine WHERE stock > 0 ORDER BY stock DESC, name LIMIT 6",
+  );
+  const [recent_transactions] = await db.query(
+    `SELECT t.*, m.name AS medicine_name FROM db_mtc_transaction t
+     JOIN db_mtc_medicine m ON m.id = t.medicine_id
+    WHERE t.user_id = ? ORDER BY t.updated_at DESC LIMIT 5`,
+    [uid],
+  );
+  const [[c]] = await db.query(
+    `SELECT SUM(type='ambil' AND status IN ('menunggu','disetujui')) AS ambil,
+          SUM(type='pinjam' AND status IN ('menunggu','disetujui','diserahkan')) AS pinjam
+     FROM db_mtc_transaction WHERE user_id = ?`,
+    [uid],
+  );
+  const [[d]] = await db.query(
+    "SELECT COUNT(*) AS n FROM db_mtc_donation WHERE user_id = ? AND status = 'menunggu'",
+    [uid],
+  );
 
-    res.json({
-      data: {
-        counts: {
-          ambil: Number(c.ambil || 0),
-          pinjam: Number(c.pinjam || 0),
-          donasi: d.n,
-        },
-        featured_medicines,
-        recent_transactions,
+  res.json({
+    data: {
+      counts: {
+        ambil: Number(c.ambil || 0),
+        pinjam: Number(c.pinjam || 0),
+        donasi: d.n,
       },
-    });
-  }),
-);
+      featured_medicines,
+      recent_transactions,
+    },
+  });
+});
+
+// GET /api/v1/transactions/dashboard & /api/v1/student/dashboard
+router.get("/transactions/dashboard", requireRole("mahasiswa"), getStudentDashboard);
+router.get("/student/dashboard", requireRole("mahasiswa"), getStudentDashboard);
 
 // GET /api/v1/transactions (Mahasiswa: milik sendiri | Admin: semua)
 router.get(
@@ -107,38 +107,44 @@ router.post(
   requireRole("mahasiswa"),
   wrap(async (req, res) => {
     const uid = req.user.id;
-    const medicine_id = parseInt(req.body.medicine_id, 10);
+    const medicine_id = parseInt(req.body.medicine_id ?? req.body.obat_id, 10);
+    const qty = parseInt(req.body.qty ?? req.body.quantity ?? req.body.jumlah, 10);
+    const reason = (req.body.reason || req.body.alasan || req.body.notes || "").trim();
+
+    if (!medicine_id) fail("Obat wajib dipilih.");
+
+    const [[med]] = await db.query(
+      "SELECT * FROM db_mtc_medicine WHERE id = ?",
+      [medicine_id],
+    );
+    if (!med) fail("Obat tidak ditemukan.", 404, "NOT_FOUND");
+
+    // Otomatis sesuaikan jenis transaksi berdasarkan tipe obat jika frontend tidak mengirim field type
+    const inferredType = med.type === "pinjam" ? "pinjam" : "ambil";
     const type =
       req.body.type === "pinjam"
         ? "pinjam"
         : req.body.type === "ambil"
           ? "ambil"
-          : "";
-    const qty = parseInt(req.body.qty, 10);
-    const reason = (req.body.reason || "").trim();
-    const pickup_date = req.body.pickup_date;
-    const due_date = req.body.due_date || null;
-
-    if (!medicine_id || !type)
-      fail("Obat dan jenis transaksi (ambil/pinjam) wajib diisi.");
+          : inferredType;
 
     const expectedMedType = type === "ambil" ? "sekali_pakai" : "pinjam";
-    const [[med]] = await db.query(
-      "SELECT * FROM db_mtc_medicine WHERE id = ? AND type = ?",
-      [medicine_id, expectedMedType],
-    );
-    if (!med)
-      fail(
-        "Obat tidak ditemukan atau tidak sesuai dengan jenis pengajuan.",
-        404,
-        "NOT_FOUND",
-      );
+    if (med.type !== expectedMedType) {
+      fail("Obat tidak sesuai dengan jenis pengajuan (ambil/pinjam).");
+    }
+
+    // Default tanggal otomatis jika modal frontend tidak memiliki input tanggal
+    const pickup_date = req.body.pickup_date || today();
+    const due_date =
+      type === "pinjam"
+        ? req.body.due_date || addDays(pickup_date, MAX_LOAN_DAYS)
+        : null;
 
     const errors = [];
     if (!(qty >= 1)) errors.push("Jumlah minimal 1.");
     else if (qty > med.stock)
       errors.push(`Jumlah melebihi stok yang tersedia (${med.stock}).`);
-    if (!reason) errors.push("Alasan wajib diisi.");
+    if (!reason) errors.push("Keperluan / keluhan wajib diisi.");
 
     const pickOk = isDate(pickup_date) && pickup_date >= today();
     if (!pickOk)
@@ -190,7 +196,7 @@ router.post(
         qty,
         reason,
         pickup_date,
-        type === "pinjam" ? due_date : null,
+        due_date,
       ],
     );
 
@@ -219,24 +225,23 @@ router.patch(
   }),
 );
 
-// PATCH /api/v1/transactions/:id/request-return (Mahasiswa ajukan pengembalian)
-router.patch(
-  "/transactions/:id/request-return",
-  requireRole("mahasiswa"),
-  wrap(async (req, res) => {
-    const [r] = await db.query(
-      "UPDATE db_mtc_transaction SET return_requested = 1 WHERE id = ? AND user_id = ? AND type = 'pinjam' AND status = 'diserahkan'",
-      [req.params.id, req.user.id],
-    );
-    if (!r.affectedRows) fail("Pengembalian tidak dapat diajukan.");
-    res.json({
-      data: {
-        message:
-          "Pengajuan pengembalian terkirim. Serahkan barang ke sekretariat untuk dikonfirmasi admin.",
-      },
-    });
-  }),
-);
+// Handler bersama untuk pengajuan pengembalian (/return dan /request-return)
+const handleRequestReturn = wrap(async (req, res) => {
+  const [r] = await db.query(
+    "UPDATE db_mtc_transaction SET return_requested = 1 WHERE id = ? AND user_id = ? AND type = 'pinjam' AND status = 'diserahkan'",
+    [req.params.id, req.user.id],
+  );
+  if (!r.affectedRows) fail("Pengembalian tidak dapat diajukan.");
+  res.json({
+    data: {
+      message:
+        "Pengajuan pengembalian terkirim. Serahkan barang ke sekretariat untuk dikonfirmasi admin.",
+    },
+  });
+});
+
+router.patch("/transactions/:id/return", requireRole("mahasiswa"), handleRequestReturn);
+router.patch("/transactions/:id/request-return", requireRole("mahasiswa"), handleRequestReturn);
 
 // PATCH /api/v1/transactions/:id/status (Admin: setujui | tolak | serahkan | kembali)
 router.patch(
