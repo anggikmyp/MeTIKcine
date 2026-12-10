@@ -1,192 +1,194 @@
-
 const router = require('express').Router();
 const db = require('../../db');
-const { wrap } = require('../../lib/util');
-const { requireLogin, requireRole } = require('../../middleware/auth');
-const {
-  invalid,
-  notFound,
-  idParam,
-  str,
-} = require('../../lib/api');
+const { wrap, fail } = require('../../lib/util');
+const { requireRole } = require('../../middleware/auth');
+const uploadLib = require('../../lib/upload');
 
-const DAILY_QUOTA = Number(process.env.DAILY_QUOTA || 5);
-const MAX_LOAN_DAYS = Number(process.env.MAX_LOAN_DAYS || 7);
+// Menangani upload gambar obat jika ada (multipart/form-data)
+const handleUpload =
+  typeof uploadLib.uploadImage === 'function'
+    ? uploadLib.uploadImage
+    : uploadLib.uploadImage && typeof uploadLib.uploadImage.single === 'function'
+      ? uploadLib.uploadImage.single('image')
+      : (req, res, next) => next();
 
-function today() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, '0');
-  const day = String(now.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-}
-
-function addDays(date, days) {
-  const result = new Date(`${date}T00:00:00`);
-  result.setDate(result.getDate() + days);
-
-  const year = result.getFullYear();
-  const month = String(result.getMonth() + 1).padStart(2, '0');
-  const day = String(result.getDate()).padStart(2, '0');
-
-  return `${year}-${month}-${day}`;
-}
-
-function isDate(value) {
-  if (typeof value !== 'string') return false;
-
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-
-  const date = new Date(`${value}T00:00:00`);
-
-  return (
-    !Number.isNaN(date.getTime()) &&
-    date.toISOString().slice(0, 10) === value
-  );
-}
-
-// CREATE: Pengajuan pengambilan atau peminjaman obat
-router.post(
-  '/transactions',
-  requireRole('mahasiswa'),
+// GET /api/v1/medicines (Daftar katalog obat, filter kategori, & pencarian)
+router.get(
+  '/medicines',
   wrap(async (req, res) => {
-    const uid = req.user.id;
+    const q = (req.query.q || req.query.search || '').trim();
+    const category = (req.query.category || req.query.kategori || '').trim();
+    const rawType = (req.query.type || req.query.jenis || '').trim().toLowerCase();
+    const available = req.query.available === 'true' || req.query.available === '1';
 
-    const medicine_id = parseInt(
-      req.body.medicine_id ?? req.body.obat_id,
-      10
-    );
+    let where = '1=1';
+    const params = [];
 
-    const qty = parseInt(
-      req.body.qty ??
-      req.body.quantity ??
-      req.body.jumlah,
-      10
-    );
-
-    const reason = (
-      req.body.reason ||
-      req.body.alasan ||
-      req.body.notes ||
-      ''
-    ).trim();
-
-    if (!medicine_id || medicine_id < 1) {
-      invalid(['Obat wajib dipilih.']);
+    if (q) {
+      where += ' AND (name LIKE ? OR description LIKE ? OR category LIKE ?)';
+      params.push(`%${q}%`, `%${q}%`, `%${q}%`);
     }
 
-    const [[med]] = await db.query(
-      'SELECT * FROM db_mtc_medicine WHERE id = ?',
-      [medicine_id]
+    if (category && category.toLowerCase() !== 'semua') {
+      where += ' AND LOWER(category) = ?';
+      params.push(category.toLowerCase());
+    }
+
+    // Normalisasi filter tipe dari frontend (ambil -> sekali_pakai, pinjam -> pinjam)
+    const mappedType =
+      rawType === 'ambil' || rawType === 'sekali_pakai'
+        ? 'sekali_pakai'
+        : rawType === 'pinjam'
+          ? 'pinjam'
+          : '';
+
+    if (mappedType) {
+      where += ' AND type = ?';
+      params.push(mappedType);
+    }
+
+    if (available) {
+      where += ' AND stock > 0';
+    }
+
+    const [rows] = await db.query(
+      `SELECT * FROM db_mtc_medicine WHERE ${where} ORDER BY name ASC`,
+      params
     );
 
+    res.json({ data: rows });
+  })
+);
+
+// GET /api/v1/medicines/:id (Detail informasi & aturan pakai obat)
+router.get(
+  '/medicines/:id',
+  wrap(async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) {
+      fail('ID obat tidak valid.');
+    }
+
+    const [[med]] = await db.query('SELECT * FROM db_mtc_medicine WHERE id = ?', [id]);
     if (!med) {
-      notFound('Obat');
+      fail('Obat tidak ditemukan.', 404, 'NOT_FOUND');
     }
 
-    const type = ['ambil', 'pinjam'].includes(req.body.type)
-      ? req.body.type
-      : med.type === 'pinjam'
-        ? 'pinjam'
-        : 'ambil';
+    res.json({ data: med });
+  })
+);
 
-    const expectedMedType =
-      type === 'ambil' ? 'sekali_pakai' : 'pinjam';
-
-    if (med.type !== expectedMedType) {
-      invalid(['Obat tidak sesuai dengan jenis pengajuan.']);
-    }
-
-    const pickup_date = req.body.pickup_date || today();
-
-    const due_date =
-      type === 'pinjam'
-        ? req.body.due_date || addDays(pickup_date, MAX_LOAN_DAYS)
-        : null;
+// POST /api/v1/medicines (Admin: tambah obat baru)
+router.post(
+  '/medicines',
+  requireRole('admin'),
+  handleUpload,
+  wrap(async (req, res) => {
+    const name = (req.body.name || '').trim();
+    const category = (req.body.category || 'Umum').trim();
+    const type = req.body.type === 'pinjam' ? 'pinjam' : 'sekali_pakai';
+    const description = (req.body.description || '').trim();
+    const usage_info = (req.body.usage_info || '').trim();
+    const stock = parseInt(req.body.stock ?? 0, 10);
+    const image_url = req.file
+      ? `/uploads/${req.file.filename}`
+      : (req.body.image_url || '').trim() || null;
 
     const errors = [];
-
-    if (!Number.isInteger(qty) || qty < 1) {
-      errors.push('Jumlah minimal 1.');
-    } else if (qty > Number(med.stock)) {
-      errors.push(
-        `Jumlah melebihi stok yang tersedia (${med.stock}).`
-      );
-    }
-
-    if (!reason) {
-      errors.push('Keperluan / keluhan wajib diisi.');
-    }
-
-    const pickOk =
-      isDate(pickup_date) && pickup_date >= today();
-
-    if (!pickOk) {
-      errors.push(
-        'Tanggal pengambilan tidak valid atau sudah lewat.'
-      );
-    }
-
-    if (type === 'ambil' && Number.isInteger(qty) && qty >= 1) {
-      const [[u]] = await db.query(
-        `SELECT COALESCE(SUM(qty), 0) AS used
-         FROM db_mtc_transaction
-         WHERE user_id = ?
-           AND type = 'ambil'
-           AND DATE(created_at) = ?
-           AND status NOT IN ('ditolak', 'dibatalkan')`,
-        [uid, today()]
-      );
-
-      if (Number(u.used) + qty > DAILY_QUOTA) {
-        errors.push(
-          `Kuota pengambilan harian ${DAILY_QUOTA} item (hari ini sudah ${u.used}).`
-        );
-      }
-    }
-
-    if (
-      type === 'pinjam' &&
-      (
-        !pickOk ||
-        !isDate(due_date) ||
-        due_date < pickup_date ||
-        due_date > addDays(pickup_date, MAX_LOAN_DAYS)
-      )
-    ) {
-      errors.push(
-        `Tanggal pengembalian harus sesudah tanggal ambil dan maksimal ${MAX_LOAN_DAYS} hari.`
-      );
-    }
-
+    if (!name) errors.push('Nama obat wajib diisi.');
+    if (!Number.isInteger(stock) || stock < 0) errors.push('Stok tidak boleh negatif.');
     if (errors.length) {
-      invalid(errors);
+      fail(errors[0], 400, 'VALIDATION_ERROR', errors);
     }
 
     const [ins] = await db.query(
-      `INSERT INTO db_mtc_transaction
-       (user_id, medicine_id, type, qty, reason, pickup_date, due_date)
+      `INSERT INTO db_mtc_medicine (name, category, type, description, usage_info, image_url, stock)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        uid,
-        med.id,
-        type,
-        qty,
-        reason,
-        pickup_date,
-        due_date
-      ]
+      [name, category, type, description, usage_info, image_url, stock]
     );
 
     res.status(201).json({
       data: {
         id: ins.insertId,
-        status: 'menunggu',
-        message: 'Pengajuan terkirim dengan status Menunggu Persetujuan.'
-      }
+        message: 'Obat berhasil ditambahkan.',
+      },
     });
   })
 );
 
-module.exports = router;
+// PUT /api/v1/medicines/:id (Admin: ubah data & stok obat)
+router.put(
+  '/medicines/:id',
+  requireRole('admin'),
+  handleUpload,
+  wrap(async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) {
+      fail('ID obat tidak valid.');
+    }
+
+    const [[existing]] = await db.query('SELECT * FROM db_mtc_medicine WHERE id = ?', [id]);
+    if (!existing) {
+      fail('Obat tidak ditemukan.', 404, 'NOT_FOUND');
+    }
+
+    const name = (req.body.name ?? existing.name).trim();
+    const category = (req.body.category ?? existing.category).trim();
+    const type = req.body.type
+      ? req.body.type === 'pinjam'
+        ? 'pinjam'
+        : 'sekali_pakai'
+      : existing.type;
+    const description = (req.body.description ?? existing.description ?? '').trim();
+    const usage_info = (req.body.usage_info ?? existing.usage_info ?? '').trim();
+    const stock = req.body.stock !== undefined ? parseInt(req.body.stock, 10) : existing.stock;
+    const image_url = req.file
+      ? `/uploads/${req.file.filename}`
+      : req.body.image_url !== undefined
+        ? (req.body.image_url || '').trim() || null
+        : existing.image_url;
+
+    const errors = [];
+    if (!name) errors.push('Nama obat wajib diisi.');
+    if (!Number.isInteger(stock) || stock < 0) errors.push('Stok tidak boleh negatif.');
+    if (errors.length) {
+      fail(errors[0], 400, 'VALIDATION_ERROR', errors);
+    }
+
+    await db.query(
+      `UPDATE db_mtc_medicine
+          SET name = ?, category = ?, type = ?, description = ?, usage_info = ?, image_url = ?, stock = ?
+        WHERE id = ?`,
+      [name, category, type, description, usage_info, image_url, stock, id]
+    );
+
+    res.json({ data: { message: 'Data obat berhasil diperbarui.' } });
+  })
+);
+
+// DELETE /api/v1/medicines/:id (Admin: hapus obat)
+router.delete(
+  '/medicines/:id',
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    const id = parseInt(req.params.id, 10);
+    if (!Number.isInteger(id) || id < 1) {
+      fail('ID obat tidak valid.');
+    }
+
+    try {
+      const [r] = await db.query('DELETE FROM db_mtc_medicine WHERE id = ?', [id]);
+      if (!r.affectedRows) {
+        fail('Obat tidak ditemukan.', 404, 'NOT_FOUND');
+      }
+      res.json({ data: { message: 'Obat berhasil dihapus.' } });
+    } catch (err) {
+      if (err.code === 'ER_ROW_IS_REFERENCED_2') {
+        fail('Obat tidak dapat dihapus karena sudah memiliki riwayat transaksi.');
+      }
+      throw err;
+    }
+  })
+);
+
+module.exports = router; 
