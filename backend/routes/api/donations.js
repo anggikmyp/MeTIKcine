@@ -1,152 +1,471 @@
+
 const router = require('express').Router();
 const db = require('../../db');
+
 const { requireLogin, requireRole } = require('../../middleware/auth');
 const { today, isDate, wrap, fail } = require('../../lib/util');
-const uploadLib = require('../../lib/upload');
+const { idParam } = require('../../lib/api');
+const { uploadImage } = require('../../lib/upload');
 
-// Menangani multipart/form-data (upload foto dari frontend) secara aman
-const handleUpload =
-  typeof uploadLib.uploadImage === 'function'
-    ? uploadLib.uploadImage
-    : uploadLib.uploadImage && typeof uploadLib.uploadImage.single === 'function'
-      ? uploadLib.uploadImage.single('image')
-      : (req, res, next) => next();
+// =====================================================
+// HELPER
+// =====================================================
 
-// GET /api/v1/donations (Mahasiswa: milik sendiri | Admin: semua)
-router.get('/donations', requireLogin, wrap(async (req, res) => {
-  const status = ['menunggu', 'diterima', 'ditolak', 'dibatalkan'].includes(req.query.status)
-    ? req.query.status
-    : '';
-  const q = (req.query.q || '').trim();
+function getText(value) {
+  return typeof value === 'string' ? value.trim() : '';
+}
 
-  let where = '1=1';
-  const p = [];
+function getQty(value) {
+  const qty = Number(value);
+  return Number.isSafeInteger(qty) ? qty : NaN;
+}
 
-  if (req.user.role === 'mahasiswa') {
-    where += ' AND d.user_id = ?';
-    p.push(req.user.id);
-  }
-  if (status) {
-    where += ' AND d.status = ?';
-    p.push(status);
-  }
-  if (q && req.user.role === 'admin') {
-    where += ' AND (u.name LIKE ? OR u.nim LIKE ? OR d.medicine_name LIKE ?)';
-    p.push(`%${q}%`, `%${q}%`, `%${q}%`);
+function getDonationId(value) {
+  const id = Number(value);
+
+  if (!Number.isSafeInteger(id) || id < 1) {
+    fail('ID donasi tidak valid.');
   }
 
-  const [rows] = await db.query(
-    `SELECT d.*, u.name AS user_name, u.nim, u.phone
-       FROM db_mtc_donation d
-       JOIN db_mtc_users u ON u.id = d.user_id
-      WHERE ${where}
-      ORDER BY (d.status = 'menunggu') DESC, d.created_at DESC`,
-    p
-  );
+  return id;
+}
 
-  res.json({ data: rows });
-}));
+// =====================================================
+// GET DONATIONS
+// Mahasiswa: hanya donasi miliknya
+// Admin: seluruh donasi
+// GET /api/v1/donations
+// =====================================================
 
-// POST /api/v1/donations (Mahasiswa ajukan donasi obat)
-router.post('/donations', requireRole('mahasiswa'), handleUpload, wrap(async (req, res) => {
-  const medicine_name = (req.body.medicine_name || req.body.nama_obat || '').trim();
-  const qty = parseInt(req.body.qty ?? req.body.quantity ?? req.body.jumlah, 10);
-  const expiry_date = (req.body.expiry_date || req.body.expired_date || req.body.tanggal_kadaluwarsa || '').trim();
-  const condition_type = req.body.condition_type === 'sisa' ? 'sisa' : 'baru';
+router.get(
+  '/donations',
+  requireLogin,
+  wrap(async (req, res) => {
+    const status = [
+      'menunggu',
+      'diterima',
+      'ditolak',
+      'dibatalkan',
+    ].includes(req.query.status)
+      ? req.query.status
+      : '';
 
-  const rawDesc = (req.body.condition_desc || req.body.notes || req.body.keterangan || '').trim();
-  const fotoPath = req.file ? `/uploads/${req.file.filename}` : '';
-  const condition_desc = [rawDesc || 'Kondisi baik / layak pakai', fotoPath ? `(Foto: ${fotoPath})` : '']
-    .filter(Boolean)
-    .join(' ')
-    .slice(0, 255);
+    const q = getText(req.query.q);
 
-  const errors = [];
-  if (!medicine_name) errors.push('Nama obat wajib diisi.');
-  if (!(qty >= 1)) errors.push('Jumlah minimal 1.');
-  if (!isDate(expiry_date) || expiry_date <= today()) errors.push('Tanggal kadaluwarsa harus di masa depan.');
+    let where = '1 = 1';
+    const params = [];
 
-  if (errors.length) {
-    return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: errors[0], details: errors } });
-  }
-
-  const [ins] = await db.query(
-    `INSERT INTO db_mtc_donation (user_id, medicine_name, qty, expiry_date, condition_type, condition_desc)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [req.user.id, medicine_name, qty, expiry_date, condition_type, condition_desc]
-  );
-
-  res.status(201).json({
-    data: {
-      id: ins.insertId,
-      status: 'menunggu',
-      foto_url: fotoPath || null,
-      message: 'Donasi terkirim dengan status Menunggu Verifikasi. Terima kasih!',
-    },
-  });
-}));
-
-// PATCH /api/v1/donations/:id/cancel (Mahasiswa batalkan donasi)
-router.patch('/donations/:id/cancel', requireRole('mahasiswa'), wrap(async (req, res) => {
-  const [r] = await db.query(
-    "UPDATE db_mtc_donation SET status = 'dibatalkan' WHERE id = ? AND user_id = ? AND status = 'menunggu'",
-    [req.params.id, req.user.id]
-  );
-  if (!r.affectedRows) fail('Donasi tidak ditemukan atau sudah tidak bisa dibatalkan.');
-  res.json({ data: { message: 'Donasi dibatalkan.' } });
-}));
-
-// PATCH /api/v1/donations/:id/verify (Admin terima atau tolak donasi)
-router.patch('/donations/:id/verify', requireRole('admin'), wrap(async (req, res) => {
-  const id = req.params.id;
-  const action = req.body.action;
-  const note = (req.body.admin_note || '').trim().slice(0, 255) || null;
-
-  if (!['terima', 'tolak'].includes(action)) {
-    fail('Aksi tidak valid. Gunakan: terima atau tolak.');
-  }
-
-  if (action === 'tolak') {
-    const [r] = await db.query(
-      "UPDATE db_mtc_donation SET status = 'ditolak', admin_note = ? WHERE id = ? AND status = 'menunggu'",
-      [note, id]
-    );
-    if (!r.affectedRows) fail('Donasi tidak ditemukan atau sudah diproses.');
-    return res.json({ data: { message: 'Donasi ditolak.' } });
-  }
-
-  const conn = await db.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [[d]] = await conn.query('SELECT * FROM db_mtc_donation WHERE id = ? FOR UPDATE', [id]);
-    if (!d) fail('Donasi tidak ditemukan.', 404, 'NOT_FOUND');
-    if (d.status !== 'menunggu') fail('Donasi ini sudah diproses.');
-
-    let medId = req.body.medicine_id;
-    if (medId === 'baru' || !medId) {
-      const type = req.body.type_baru === 'pinjam' ? 'pinjam' : 'sekali_pakai';
-      const [ins] = await conn.query(
-        "INSERT INTO db_mtc_medicine (name, category, type, description, stock) VALUES (?, 'Donasi', ?, ?, ?)",
-        [d.medicine_name, type, d.condition_desc, d.qty]
-      );
-      medId = ins.insertId;
-    } else {
-      const [r] = await conn.query('UPDATE db_mtc_medicine SET stock = stock + ? WHERE id = ?', [d.qty, medId]);
-      if (!r.affectedRows) fail('Obat tujuan tidak ditemukan.', 404, 'NOT_FOUND');
+    if (req.user.role === 'mahasiswa') {
+      where += ' AND d.user_id = ?';
+      params.push(req.user.id);
+    } else if (req.user.role !== 'admin') {
+      fail('Kamu tidak memiliki akses melihat donasi.', 403, 'FORBIDDEN');
     }
 
-    await conn.query(
-      "UPDATE db_mtc_donation SET status = 'diterima', medicine_id = ?, admin_note = ? WHERE id = ?",
-      [medId, note, id]
+    if (status) {
+      where += ' AND d.status = ?';
+      params.push(status);
+    }
+
+    if (q && req.user.role === 'admin') {
+      where += `
+        AND (
+          u.name LIKE ?
+          OR u.nim LIKE ?
+          OR d.medicine_name LIKE ?
+        )
+      `;
+
+      const keyword = `%${q}%`;
+      params.push(keyword, keyword, keyword);
+    }
+
+    const [rows] = await db.query(
+      `
+        SELECT
+          d.id,
+          d.user_id,
+          d.medicine_name,
+          d.qty,
+          d.expiry_date,
+          d.condition_type,
+          d.condition_desc,
+          d.medicine_id,
+          d.status,
+          d.admin_note,
+          d.created_at,
+          d.updated_at,
+          u.name AS user_name,
+          u.nim,
+          u.phone
+        FROM db_mtc_donation d
+        INNER JOIN db_mtc_users u
+          ON u.id = d.user_id
+        WHERE ${where}
+        ORDER BY
+          (d.status = 'menunggu') DESC,
+          d.created_at DESC
+      `,
+      params
     );
-    await conn.commit();
-    res.json({ data: { message: 'Donasi diterima dan stok obat bertambah.' } });
-  } catch (e) {
-    await conn.rollback();
-    throw e;
-  } finally {
-    conn.release();
-  }
-}));
+
+    return res.json({
+      data: rows,
+      total: rows.length,
+    });
+  })
+);
+
+// =====================================================
+// CREATE DONATION
+// Mahasiswa mengirim donasi
+// POST /api/v1/donations
+// =====================================================
+
+router.post(
+  '/donations',
+  requireRole('mahasiswa'),
+  uploadImage,
+  wrap(async (req, res) => {
+    const medicine_name = getText(
+      req.body.medicine_name ||
+      req.body.nama_obat
+    );
+
+    const qty = getQty(
+      req.body.qty ??
+      req.body.quantity ??
+      req.body.jumlah
+    );
+
+    const expiry_date = getText(
+      req.body.expiry_date ||
+      req.body.expired_date ||
+      req.body.tanggal_kadaluwarsa
+    );
+
+    const condition_type =
+      req.body.condition_type === 'sisa'
+        ? 'sisa'
+        : 'baru';
+
+    const rawDesc = getText(
+      req.body.condition_desc ||
+      req.body.notes ||
+      req.body.keterangan
+    );
+
+    const fotoPath = req.file
+      ? `/uploads/${req.file.filename}`
+      : '';
+
+    const condition_desc = [
+      rawDesc || 'Kondisi baik / layak pakai',
+      fotoPath ? `(Foto: ${fotoPath})` : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .slice(0, 255);
+
+    // Validasi
+    const errors = [];
+
+    if (!medicine_name) {
+      errors.push('Nama obat wajib diisi.');
+    }
+
+    if (medicine_name.length > 100) {
+      errors.push('Nama obat maksimal 100 karakter.');
+    }
+
+    if (!Number.isSafeInteger(qty) || qty < 1) {
+      errors.push('Jumlah donasi minimal 1 dan harus berupa angka bulat.');
+    }
+
+    if (!isDate(expiry_date)) {
+      errors.push('Format tanggal kedaluwarsa tidak valid.');
+    } else if (expiry_date <= today()) {
+      errors.push('Tanggal kedaluwarsa harus berada di masa depan.');
+    }
+
+    if (errors.length) {
+      return res.status(400).json({
+        error: {
+          code: 'VALIDATION_ERROR',
+          message: errors[0],
+          details: errors,
+        },
+      });
+    }
+
+    // Simpan ke database
+    const [result] = await db.query(
+      `
+        INSERT INTO db_mtc_donation (
+          user_id,
+          medicine_name,
+          qty,
+          expiry_date,
+          condition_type,
+          condition_desc,
+          status
+        )
+        VALUES (?, ?, ?, ?, ?, ?, 'menunggu')
+      `,
+      [
+        req.user.id,
+        medicine_name,
+        qty,
+        expiry_date,
+        condition_type,
+        condition_desc,
+      ]
+    );
+
+    return res.status(201).json({
+      data: {
+        id: result.insertId,
+        user_id: req.user.id,
+        medicine_name,
+        qty,
+        expiry_date,
+        condition_type,
+        condition_desc,
+        foto_url: fotoPath || null,
+        status: 'menunggu',
+        message: 'Donasi berhasil dikirim dan menunggu verifikasi admin.',
+      },
+    });
+  })
+);
+
+// =====================================================
+// CANCEL DONATION
+// Mahasiswa membatalkan donasi
+// PATCH /api/v1/donations/:id/cancel
+// =====================================================
+
+router.patch(
+  '/donations/:id/cancel',
+  requireRole('mahasiswa'),
+  wrap(async (req, res) => {
+    const id = getDonationId(req.params.id);
+
+    const [result] = await db.query(
+      `
+        UPDATE db_mtc_donation
+        SET status = 'dibatalkan'
+        WHERE id = ?
+          AND user_id = ?
+          AND status = 'menunggu'
+      `,
+      [id, req.user.id]
+    );
+
+    if (!result.affectedRows) {
+      fail(
+        'Donasi tidak ditemukan atau sudah tidak bisa dibatalkan.',
+        400,
+        'DONATION_NOT_CANCELLABLE'
+      );
+    }
+
+    return res.json({
+      data: {
+        message: 'Donasi berhasil dibatalkan.',
+      },
+    });
+  })
+);
+
+// =====================================================
+// VERIFY DONATION
+// Admin menerima atau menolak donasi
+// PATCH /api/v1/donations/:id/verify
+// =====================================================
+
+router.patch(
+  '/donations/:id/verify',
+  requireRole('admin'),
+  wrap(async (req, res) => {
+    const id = getDonationId(req.params.id);
+
+    const action = getText(req.body.action);
+
+    const note = getText(req.body.admin_note).slice(0, 255) || null;
+
+    if (!['terima', 'tolak'].includes(action)) {
+      fail(
+        'Aksi tidak valid. Gunakan terima atau tolak.',
+        400,
+        'INVALID_ACTION'
+      );
+    }
+
+    // Penolakan
+    if (action === 'tolak') {
+      const [result] = await db.query(
+        `
+          UPDATE db_mtc_donation
+          SET
+            status = 'ditolak',
+            admin_note = ?
+          WHERE id = ?
+            AND status = 'menunggu'
+        `,
+        [note, id]
+      );
+
+      if (!result.affectedRows) {
+        fail(
+          'Donasi tidak ditemukan atau sudah diproses.',
+          400,
+          'DONATION_ALREADY_PROCESSED'
+        );
+      }
+
+      return res.json({
+        data: {
+          id,
+          status: 'ditolak',
+          message: 'Donasi berhasil ditolak.',
+        },
+      });
+    }
+
+    // Persetujuan menggunakan transaksi database
+    const conn = await db.getConnection();
+
+    let transactionStarted = false;
+
+    try {
+      await conn.beginTransaction();
+      transactionStarted = true;
+
+      // Kunci data donasi agar tidak diproses bersamaan
+      const [[donation]] = await conn.query(
+        `
+          SELECT *
+          FROM db_mtc_donation
+          WHERE id = ?
+          FOR UPDATE
+        `,
+        [id]
+      );
+
+      if (!donation) {
+        fail('Donasi tidak ditemukan.', 404, 'NOT_FOUND');
+      }
+
+      if (donation.status !== 'menunggu') {
+        fail(
+          'Donasi ini sudah pernah diproses.',
+          400,
+          'DONATION_ALREADY_PROCESSED'
+        );
+      }
+
+      let medicineId = req.body.medicine_id;
+
+      // Jika memilih obat baru
+      if (
+        medicineId === 'baru' ||
+        medicineId === undefined ||
+        medicineId === null ||
+        medicineId === ''
+      ) {
+        const type =
+          req.body.type_baru === 'pinjam'
+            ? 'pinjam'
+            : 'sekali_pakai';
+
+        const [medicineResult] = await conn.query(
+          `
+            INSERT INTO db_mtc_medicine (
+              name,
+              category,
+              type,
+              description,
+              stock
+            )
+            VALUES (?, 'Donasi', ?, ?, ?)
+          `,
+          [
+            donation.medicine_name,
+            type,
+            donation.condition_desc,
+            donation.qty,
+          ]
+        );
+
+        medicineId = medicineResult.insertId;
+      } else {
+        // Jika memilih obat yang sudah ada
+        medicineId = Number(medicineId);
+
+        if (
+          !Number.isSafeInteger(medicineId) ||
+          medicineId < 1
+        ) {
+          fail('Obat tujuan tidak valid.');
+        }
+
+        const [medicineResult] = await conn.query(
+          `
+            UPDATE db_mtc_medicine
+            SET stock = stock + ?
+            WHERE id = ?
+          `,
+          [donation.qty, medicineId]
+        );
+
+        if (!medicineResult.affectedRows) {
+          fail(
+            'Obat tujuan tidak ditemukan.',
+            404,
+            'MEDICINE_NOT_FOUND'
+          );
+        }
+      }
+
+      // Tandai donasi diterima
+      await conn.query(
+        `
+          UPDATE db_mtc_donation
+          SET
+            status = 'diterima',
+            medicine_id = ?,
+            admin_note = ?
+          WHERE id = ?
+        `,
+        [medicineId, note, id]
+      );
+
+      await conn.commit();
+      transactionStarted = false;
+
+      return res.json({
+        data: {
+          id,
+          medicine_id: medicineId,
+          status: 'diterima',
+          message: 'Donasi diterima dan stok obat berhasil diperbarui.',
+        },
+      });
+    } catch (error) {
+      if (transactionStarted) {
+        await conn.rollback();
+      }
+
+      throw error;
+    } finally {
+      conn.release();
+    }
+  })
+);
+
+// =====================================================
+// EXPORT ROUTER
+// =====================================================
 
 module.exports = router;

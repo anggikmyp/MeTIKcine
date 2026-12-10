@@ -1,0 +1,2 @@
+﻿"id";"user_id";"medicine_id";"type";"qty";"reason";"pickup_date";"due_date";"status";"return_requested";"return_condition";"admin_note";"created_at";"updated_at"
+"1";"8";"5";"pinjam";"1";"luka";"2026-12-09";"2026-12-12";"menunggu";"0";\N;\N;"2026-12-09 21:45:46";"2026-12-09 21:45:46"

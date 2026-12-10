@@ -2,11 +2,8 @@
 const router = require('express').Router();
 const db = require('../../db');
 const { wrap } = require('../../lib/util');
-const { requireLogin, requireRole } = require('../../middleware/auth');
-const {
-  invalid,
-  notFound,
-} = require('../../lib/api');
+const { requireRole } = require('../../middleware/auth');
+const { invalid, notFound } = require('../../lib/api');
 
 // Pengaturan batas pengambilan dan peminjaman
 const DAILY_QUOTA = Number(process.env.DAILY_QUOTA || 5);
@@ -36,7 +33,9 @@ function addDays(date, days) {
   return `${year}-${month}-${day}`;
 }
 
-// Memeriksa format tanggal
+// Memeriksa format dan validitas tanggal
+// Tidak menggunakan toISOString() agar tidak terjadi
+// pergeseran tanggal akibat konversi zona waktu UTC.
 function isDate(value) {
   if (typeof value !== 'string') return false;
 
@@ -44,11 +43,14 @@ function isDate(value) {
     return false;
   }
 
-  const date = new Date(`${value}T00:00:00`);
+  const [year, month, day] = value.split('-').map(Number);
+
+  const date = new Date(year, month - 1, day);
 
   return (
-    !Number.isNaN(date.getTime()) &&
-    date.toISOString().slice(0, 10) === value
+    date.getFullYear() === year &&
+    date.getMonth() === month - 1 &&
+    date.getDate() === day
   );
 }
 
@@ -82,11 +84,12 @@ router.post(
       ''
     ).trim();
 
-    // Validasi obat
+    // Validasi ID obat
     if (!Number.isInteger(medicine_id) || medicine_id < 1) {
       invalid(['Obat wajib dipilih.']);
     }
 
+    // Mengambil data obat
     const [[med]] = await db.query(
       'SELECT * FROM db_mtc_medicine WHERE id = ?',
       [medicine_id]
@@ -106,6 +109,7 @@ router.post(
     const expectedMedType =
       type === 'ambil' ? 'sekali_pakai' : 'pinjam';
 
+    // Memastikan jenis transaksi sesuai jenis obat
     if (med.type !== expectedMedType) {
       invalid(['Obat tidak sesuai dengan jenis pengajuan.']);
     }
@@ -221,8 +225,115 @@ router.post(
   })
 );
 
-// =====================================================
-// EXPORT ROUTER
-// =====================================================
+// ========================================
+// MAHASISWA MENGAJUKAN PENGEMBALIAN
+// PATCH /api/v1/transactions/:id/return
+// ========================================
+
+router.patch(
+  '/transactions/:id/return',
+  requireRole('mahasiswa'),
+  wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const userId = req.user.id;
+
+    if (!Number.isInteger(id) || id < 1) {
+      invalid(['ID transaksi tidak valid.']);
+    }
+
+    const [[transaction]] = await db.query(
+      `SELECT *
+       FROM db_mtc_transaction
+       WHERE id = ?
+       AND user_id = ?`,
+      [id, userId]
+    );
+
+    if (!transaction) {
+      notFound('Transaksi');
+    }
+
+    if (transaction.type !== 'pinjam') {
+      invalid([
+        'Hanya barang pinjaman yang dapat dikembalikan.'
+      ]);
+    }
+
+    if (!['disetujui', 'diserahkan'].includes(transaction.status)) {
+      invalid([
+        'Status peminjaman belum memungkinkan pengembalian.'
+      ]);
+    }
+
+    if (Number(transaction.return_requested) === 1) {
+      invalid([
+        'Permintaan pengembalian sudah dikirim dan menunggu admin.'
+      ]);
+    }
+
+    await db.query(
+      `UPDATE db_mtc_transaction
+       SET return_requested = 1,
+           return_condition = NULL,
+           admin_note = NULL
+       WHERE id = ?`,
+      [id]
+    );
+
+    return res.json({
+      success: true,
+      message: 'Permintaan pengembalian berhasil dikirim.',
+    });
+  })
+);
+
+// ========================================
+// GET RIWAYAT TRANSAKSI MAHASISWA
+// GET /api/v1/transactions
+// ========================================
+
+router.get(
+  '/transactions',
+  requireRole('mahasiswa'),
+  wrap(async (req, res) => {
+    const [rows] = await db.query(
+      `SELECT
+        t.id,
+        t.user_id,
+        t.medicine_id,
+        t.type,
+        t.qty,
+        t.qty AS quantity,
+        t.reason,
+        t.reason AS notes,
+        t.pickup_date,
+        t.due_date,
+        t.status,
+        t.return_requested,
+        t.return_condition,
+        t.admin_note,
+        t.created_at,
+        t.updated_at,
+        m.name AS medicine_name,
+        m.image_url,
+        m.stock
+
+       FROM db_mtc_transaction t
+
+       JOIN db_mtc_medicine m
+         ON m.id = t.medicine_id
+
+       WHERE t.user_id = ?
+
+       ORDER BY t.created_at DESC`,
+      [req.user.id]
+    );
+
+    return res.json({
+      success: true,
+      data: rows,
+    });
+  })
+);
 
 module.exports = router;
