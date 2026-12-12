@@ -1,7 +1,8 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import api from '../../services/api';
+
+import adminService from '../../services/adminService';
 
 import betadineImg from '../../assets/betadine.jpg';
 import minyakKayuPutihImg from '../../assets/minyakkayuputih.png';
@@ -11,21 +12,36 @@ import plasterImg from '../../assets/plaster.png';
 import promagImg from '../../assets/promag.jpg';
 import termometerImg from '../../assets/termometer.png';
 
+// ========================================
+// GAMBAR OBAT
+// ========================================
+
 function getMedicineImage(name = '') {
-  const normalized = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const normalized = String(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 
   if (normalized.includes('betadine')) return betadineImg;
   if (normalized.includes('kayuputih')) return minyakKayuPutihImg;
   if (normalized.includes('panadol')) return panadolImg;
   if (normalized.includes('pembalut')) return pembalutImg;
-  if (normalized.includes('plaster') || normalized.includes('plester')) {
+
+  if (
+    normalized.includes('plaster') ||
+    normalized.includes('plester')
+  ) {
     return plasterImg;
   }
+
   if (normalized.includes('promag')) return promagImg;
   if (normalized.includes('termometer')) return termometerImg;
 
   return null;
 }
+
+// ========================================
+// FORMAT TANGGAL
+// ========================================
 
 function formatDate(value) {
   if (!value) return '-';
@@ -45,6 +61,20 @@ function formatDate(value) {
   });
 }
 
+// ========================================
+// NORMALISASI
+// ========================================
+
+function normalizeStatus(value) {
+  return String(value || '').trim().toLowerCase();
+}
+
+function normalizeType(item) {
+  return String(
+    item?.type || item?.medicine_type || item?.jenis_transaksi || 'ambil'
+  ).trim().toLowerCase();
+}
+
 function statusLabel(status) {
   const labels = {
     menunggu: 'Menunggu',
@@ -55,11 +85,15 @@ function statusLabel(status) {
     dibatalkan: 'Dibatalkan',
   };
 
-  return labels[String(status || '').toLowerCase()] || status || '-';
+  return labels[normalizeStatus(status)] || status || '-';
 }
 
+// ========================================
+// STATUS BADGE
+// ========================================
+
 function StatusBadge({ status }) {
-  const normalized = String(status || '').toLowerCase();
+  const normalized = normalizeStatus(status);
 
   let color = 'bg-amber-100 text-amber-700';
 
@@ -76,11 +110,17 @@ function StatusBadge({ status }) {
   }
 
   return (
-    <span className={`inline-flex px-4 py-2 rounded-lg text-xs font-bold ${color}`}>
+    <span
+      className={`inline-flex px-4 py-2 rounded-lg text-xs font-bold ${color}`}
+    >
       {statusLabel(status)}
     </span>
   );
 }
+
+// ========================================
+// KOMPONEN UTAMA
+// ========================================
 
 export default function AdminTransactionsPage() {
   const [searchParams] = useSearchParams();
@@ -95,28 +135,68 @@ export default function AdminTransactionsPage() {
 
   const [loading, setLoading] = useState(true);
   const [actionLoading, setActionLoading] = useState(false);
+
   const [feedback, setFeedback] = useState({
     type: '',
     message: '',
   });
 
+  // ========================================
+  // AMBIL DATA TRANSAKSI
+  // ========================================
+
   const fetchTransactions = useCallback(async () => {
     try {
       setLoading(true);
 
-      const res = await api.get('/admin/transactions');
-      const data = res.data?.data;
+      const res = await adminService.getTransactions();
 
-      setSubmissions(
-        Array.isArray(data?.submissions) ? data.submissions : []
-      );
+      console.log('RESPONS TRANSAKSI ADMIN:', res);
 
-      setReturnsList(
-        Array.isArray(data?.returns) ? data.returns : []
-      );
+      const data = res?.data;
 
-      setFeedback({ type: '', message: '' });
+      let allTransactions = [];
+
+      if (Array.isArray(data)) {
+        allTransactions = data;
+      } else if (Array.isArray(data?.data)) {
+        allTransactions = data.data;
+      } else if (Array.isArray(data?.transactions)) {
+        allTransactions = data.transactions;
+      } else if (Array.isArray(data?.submissions)) {
+        allTransactions = data.submissions;
+      }
+
+      const submissionsData = Array.isArray(data?.submissions)
+        ? data.submissions
+        : allTransactions.filter((item) => {
+            const status = normalizeStatus(item.status);
+            return !['dikembalikan'].includes(status);
+          });
+
+      const returnsData = Array.isArray(data?.returns)
+        ? data.returns
+        : allTransactions.filter((item) => {
+            const type = normalizeType(item);
+            const status = normalizeStatus(item.status);
+            const requested = Number(item.return_requested) === 1;
+
+            return (
+              type === 'pinjam' &&
+              (requested || status === 'dikembalikan')
+            );
+          });
+
+      setSubmissions(submissionsData);
+      setReturnsList(returnsData);
+
+      setFeedback({
+        type: '',
+        message: '',
+      });
     } catch (error) {
+      console.error('Gagal mengambil transaksi:', error);
+
       setFeedback({
         type: 'error',
         message:
@@ -137,30 +217,35 @@ export default function AdminTransactionsPage() {
     setSelectedReturn(null);
   }, [isReturnsTab]);
 
+  // ========================================
+  // SETUJUI / TOLAK PENGAJUAN
+  // ========================================
+
   const handleSubmissionDecision = async (decision) => {
     if (!selectedSubmission || actionLoading) return;
 
     const approved = decision === 'approve';
 
-    if (
-      !window.confirm(
-        approved
-          ? 'Apakah kamu yakin ingin menyetujui pengajuan ini?'
-          : 'Apakah kamu yakin ingin menolak pengajuan ini?'
-      )
-    ) {
-      return;
-    }
+    const confirmed = window.confirm(
+      approved
+        ? 'Apakah kamu yakin ingin menyetujui pengajuan ini?'
+        : 'Apakah kamu yakin ingin menolak pengajuan ini?'
+    );
+
+    if (!confirmed) return;
 
     try {
       setActionLoading(true);
 
-      await api.put(
-        `/admin/transactions/${selectedSubmission.id}`,
-        {
-          status: approved ? 'disetujui' : 'ditolak',
-        }
-      );
+      if (approved) {
+        await adminService.approveTransaction(
+          selectedSubmission.id
+        );
+      } else {
+        await adminService.rejectTransaction(
+          selectedSubmission.id
+        );
+      }
 
       setSelectedSubmission(null);
 
@@ -173,6 +258,8 @@ export default function AdminTransactionsPage() {
 
       await fetchTransactions();
     } catch (error) {
+      console.error('Gagal memproses pengajuan:', error);
+
       setFeedback({
         type: 'error',
         message:
@@ -184,29 +271,73 @@ export default function AdminTransactionsPage() {
     }
   };
 
+  // ========================================
+  // SERAHKAN BARANG
+  // ========================================
+
+  const handleHandover = async () => {
+    if (!selectedSubmission || actionLoading) return;
+
+    const confirmed = window.confirm(
+      'Apakah barang sudah benar-benar diserahkan kepada mahasiswa?'
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setActionLoading(true);
+
+      await adminService.handoverTransaction(
+        selectedSubmission.id
+      );
+
+      setSelectedSubmission(null);
+
+      setFeedback({
+        type: 'success',
+        message: 'Barang berhasil diserahkan kepada mahasiswa.',
+      });
+
+      await fetchTransactions();
+    } catch (error) {
+      console.error('Gagal menyerahkan barang:', error);
+
+      setFeedback({
+        type: 'error',
+        message:
+          error.response?.data?.message ||
+          'Gagal menyerahkan barang.',
+      });
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // ========================================
+  // SETUJUI / TOLAK PENGEMBALIAN
+  // ========================================
+
   const handleReturnDecision = async (decision) => {
     if (!selectedReturn || actionLoading) return;
 
     const approved = decision === 'approve';
 
-    if (
-      !window.confirm(
-        approved
-          ? 'Konfirmasi bahwa barang sudah diterima kembali?'
-          : 'Apakah kamu yakin ingin menolak pengembalian ini?'
-      )
-    ) {
-      return;
-    }
+    const confirmed = window.confirm(
+      approved
+        ? 'Konfirmasi bahwa barang sudah diterima kembali?'
+        : 'Apakah kamu yakin ingin menolak pengembalian ini?'
+    );
+
+    if (!confirmed) return;
 
     try {
       setActionLoading(true);
 
-      await api.put(
-        `/admin/transactions/${selectedReturn.id}/return`,
+      await adminService.updateReturn(
+        selectedReturn.id,
         {
           decision,
-          condition: selectedReturn.kondisi || 'baik',
+          return_condition: selectedReturn.kondisi || 'baik',
         }
       );
 
@@ -221,6 +352,8 @@ export default function AdminTransactionsPage() {
 
       await fetchTransactions();
     } catch (error) {
+      console.error('Gagal memproses pengembalian:', error);
+
       setFeedback({
         type: 'error',
         message:
@@ -232,27 +365,43 @@ export default function AdminTransactionsPage() {
     }
   };
 
+  // ========================================
+  // GAMBAR OBAT
+  // ========================================
+
   const getImage = (item) => {
-    return item.foto || getMedicineImage(item.obat);
+    return (
+      item.foto ||
+      item.image_url ||
+      getMedicineImage(item.obat || item.medicine_name)
+    );
   };
 
   const renderMedicineImage = (item, size = 'h-24 w-24') => {
     const image = getImage(item);
 
     return (
-      <div className={`${size} rounded-xl bg-white border border-gray-200 flex items-center justify-center overflow-hidden shrink-0`}>
+      <div
+        className={`${size} rounded-xl bg-white border border-gray-200 flex items-center justify-center overflow-hidden shrink-0`}
+      >
         {image ? (
           <img
             src={image}
-            alt={item.obat}
+            alt={item.obat || item.medicine_name || 'Obat'}
             className="h-full w-full object-contain p-2"
           />
         ) : (
-          <span className="text-xs text-gray-400">FOTO</span>
+          <span className="text-xs text-gray-400">
+            FOTO
+          </span>
         )}
       </div>
     );
   };
+
+  // ========================================
+  // TOMBOL AKSI
+  // ========================================
 
   const renderActionButton = (onClick, label, color) => (
     <button
@@ -271,6 +420,8 @@ export default function AdminTransactionsPage() {
 
   if (!isReturnsTab && selectedSubmission) {
     const item = selectedSubmission;
+    const status = normalizeStatus(item.status);
+    const type = normalizeType(item);
 
     return (
       <div className="w-full" style={{ fontFamily: "'Inter', sans-serif" }}>
@@ -292,7 +443,7 @@ export default function AdminTransactionsPage() {
 
             <div>
               <h2 className="text-2xl sm:text-3xl font-bold text-blue-600">
-                {item.obat}
+                {item.obat || item.medicine_name || '-'}
               </h2>
 
               <p className="text-sm text-gray-500 mt-2">
@@ -311,7 +462,7 @@ export default function AdminTransactionsPage() {
                 Nama Mahasiswa
               </label>
               <div className="p-4 rounded-xl bg-gray-100">
-                {item.nama || '-'}
+                {item.nama || item.user_name || '-'}
               </div>
             </div>
 
@@ -329,7 +480,7 @@ export default function AdminTransactionsPage() {
                 Kelas
               </label>
               <div className="p-4 rounded-xl bg-gray-100">
-                {item.kelas || '-'}
+                {item.kelas || item.class_name || '-'}
               </div>
             </div>
 
@@ -338,7 +489,7 @@ export default function AdminTransactionsPage() {
                 Jenis Transaksi
               </label>
               <div className="p-4 rounded-xl bg-gray-100">
-                {item.type === 'pinjam' ? 'Peminjaman' : 'Pengambilan'}
+                {type === 'pinjam' ? 'Peminjaman' : 'Pengambilan'}
               </div>
             </div>
 
@@ -347,7 +498,7 @@ export default function AdminTransactionsPage() {
                 Jumlah
               </label>
               <div className="p-4 rounded-xl bg-gray-100">
-                {item.jumlah} item
+                {item.jumlah ?? item.qty ?? 0} item
               </div>
             </div>
 
@@ -356,11 +507,13 @@ export default function AdminTransactionsPage() {
                 Tanggal Pengajuan
               </label>
               <div className="p-4 rounded-xl bg-gray-100">
-                {formatDate(item.tanggal)}
+                {formatDate(
+                  item.tanggal || item.pickup_date || item.created_at
+                )}
               </div>
             </div>
 
-            {item.type === 'pinjam' && (
+            {type === 'pinjam' && (
               <div>
                 <label className="block font-bold mb-2">
                   Batas Pengembalian
@@ -386,11 +539,11 @@ export default function AdminTransactionsPage() {
               Alasan Pengajuan
             </label>
             <div className="p-4 rounded-xl bg-gray-100 min-h-20">
-              {item.alasan || '-'}
+              {item.alasan || item.reason || '-'}
             </div>
           </div>
 
-          {item.status === 'menunggu' && (
+          {status === 'menunggu' && (
             <div className="mt-9 flex flex-wrap justify-end gap-3">
               {renderActionButton(
                 () => handleSubmissionDecision('approve'),
@@ -403,6 +556,22 @@ export default function AdminTransactionsPage() {
                 'Tolak',
                 'bg-red-500 hover:bg-red-600'
               )}
+            </div>
+          )}
+
+          {status === 'disetujui' && type === 'pinjam' && (
+            <div className="mt-9 flex justify-end">
+              {renderActionButton(
+                handleHandover,
+                'Serahkan Barang',
+                'bg-green-600 hover:bg-green-700'
+              )}
+            </div>
+          )}
+
+          {status === 'diserahkan' && type === 'pinjam' && (
+            <div className="mt-9 p-4 rounded-xl bg-blue-50 text-blue-700 text-sm">
+              Barang sudah diserahkan kepada mahasiswa. Menunggu pengajuan pengembalian.
             </div>
           )}
         </div>
@@ -437,14 +606,16 @@ export default function AdminTransactionsPage() {
 
             <div>
               <h2 className="text-2xl sm:text-3xl font-bold text-blue-600">
-                {item.obat}
+                {item.obat || item.medicine_name || '-'}
               </h2>
 
               <p className="text-sm text-gray-500 mt-2">
                 ID Transaksi: #{item.id}
               </p>
 
-              <StatusBadge status={item.status} />
+              <div className="mt-3">
+                <StatusBadge status={item.status} />
+              </div>
             </div>
           </div>
 
@@ -454,7 +625,7 @@ export default function AdminTransactionsPage() {
                 Nama Mahasiswa
               </label>
               <div className="p-4 rounded-xl bg-gray-100">
-                {item.nama || '-'}
+                {item.nama || item.user_name || '-'}
               </div>
             </div>
 
@@ -481,7 +652,7 @@ export default function AdminTransactionsPage() {
                 Jumlah Barang
               </label>
               <div className="p-4 rounded-xl bg-gray-100">
-                {item.jumlah} item
+                {item.jumlah ?? item.qty ?? 0} item
               </div>
             </div>
 
@@ -490,7 +661,7 @@ export default function AdminTransactionsPage() {
                 Tanggal Peminjaman
               </label>
               <div className="p-4 rounded-xl bg-gray-100">
-                {formatDate(item.pickup_date)}
+                {formatDate(item.pickup_date || item.tanggal)}
               </div>
             </div>
 
@@ -510,8 +681,8 @@ export default function AdminTransactionsPage() {
             </label>
 
             <select
-              value={item.kondisi || 'baik'}
-              disabled={item.status === 'dikembalikan'}
+              value={item.kondisi || item.return_condition || 'baik'}
+              disabled={normalizeStatus(item.status) === 'dikembalikan'}
               onChange={(e) =>
                 setSelectedReturn((prev) => ({
                   ...prev,
@@ -525,7 +696,7 @@ export default function AdminTransactionsPage() {
             </select>
           </div>
 
-          {item.status !== 'dikembalikan' && (
+          {normalizeStatus(item.status) !== 'dikembalikan' && (
             <div className="mt-9 flex flex-wrap justify-end gap-3">
               {renderActionButton(
                 () => handleReturnDecision('approve'),
@@ -556,7 +727,7 @@ export default function AdminTransactionsPage() {
       <div className="flex flex-wrap justify-between items-center gap-4 mb-7">
         <div>
           <h1 className="text-3xl sm:text-4xl font-bold text-black">
-            {isReturnsTab ? 'Detail Pengembalian' : 'Daftar Pengajuan'}
+            {isReturnsTab ? 'Daftar Pengembalian' : 'Daftar Pengajuan'}
           </h1>
 
           <p className="text-sm text-gray-500 mt-2">
@@ -572,7 +743,7 @@ export default function AdminTransactionsPage() {
           onClick={fetchTransactions}
           className="px-5 py-3 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 disabled:opacity-50"
         >
-          Refresh
+          {loading ? 'Memuat...' : 'Refresh'}
         </button>
       </div>
 
@@ -623,7 +794,7 @@ export default function AdminTransactionsPage() {
                 >
                   <td className="py-4 px-5 text-left">
                     <div className="font-bold text-black">
-                      {item.nama || '-'}
+                      {item.nama || item.user_name || '-'}
                     </div>
 
                     <div className="text-xs text-gray-500 mt-1">
@@ -632,11 +803,16 @@ export default function AdminTransactionsPage() {
                   </td>
 
                   <td className="py-4 px-4">
-                    {formatDate(item.tanggal)}
+                    {formatDate(
+                      item.tanggal ||
+                      item.pickup_date ||
+                      item.due_date ||
+                      item.created_at
+                    )}
                   </td>
 
                   <td className="py-4 px-4 font-semibold">
-                    {item.obat || '-'}
+                    {item.obat || item.medicine_name || '-'}
                   </td>
 
                   <td className="py-4 px-4">

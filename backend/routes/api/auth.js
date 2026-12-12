@@ -10,8 +10,10 @@ const db = require("../../db");
 const { wrap, fail } = require("../../lib/util");
 const { requireLogin } = require("../../middleware/auth");
 
-// Folder penyimpanan foto profil.
-// Folder ini berada di backend/public/uploads/avatars.
+// ======================================================
+// FOLDER UPLOAD FOTO PROFIL
+// ======================================================
+
 const avatarDir = path.join(
   __dirname,
   "..",
@@ -23,7 +25,10 @@ const avatarDir = path.join(
 
 fs.mkdirSync(avatarDir, { recursive: true });
 
-// Konfigurasi upload foto profil.
+// ======================================================
+// KONFIGURASI MULTER
+// ======================================================
+
 const avatarUpload = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => {
@@ -32,6 +37,18 @@ const avatarUpload = multer({
 
     filename: (req, file, cb) => {
       const ext = path.extname(file.originalname).toLowerCase();
+
+      const allowedExtensions = [
+        ".jpg",
+        ".jpeg",
+        ".png",
+        ".webp",
+        ".gif"
+      ];
+
+      if (!allowedExtensions.includes(ext)) {
+        return cb(new Error("Ekstensi foto tidak didukung."));
+      }
 
       cb(
         null,
@@ -45,15 +62,33 @@ const avatarUpload = multer({
   },
 
   fileFilter: (req, file, cb) => {
-    if (/^image\/(jpeg|jpg|png|webp|gif)$/i.test(file.mimetype)) {
+    const allowedTypes = [
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+      "image/gif"
+    ];
+
+    if (allowedTypes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error("Format file foto tidak didukung."));
+      cb(new Error("Format foto harus JPG, PNG, WEBP, atau GIF."));
     }
   },
 });
 
+// ======================================================
+// HELPER VALIDASI EMAIL
+// ======================================================
+
+function isValidEmail(email) {
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email);
+}
+
+// ======================================================
 // GET /api/v1/config
+// ======================================================
+
 router.get("/config", (req, res) => {
   res.json({
     data: {
@@ -65,16 +100,31 @@ router.get("/config", (req, res) => {
   });
 });
 
+// ======================================================
 // POST /api/v1/auth/login
+// LOGIN MAHASISWA DAN ADMIN
+// ======================================================
+
 router.post(
   "/auth/login",
   wrap(async (req, res) => {
     const id = (req.body.identifier || "").trim().toLowerCase();
     const pw = req.body.password || "";
 
+    if (!id || !pw) {
+      fail(
+        "Email/NIM dan kata sandi wajib diisi.",
+        400,
+        "VALIDATION_ERROR"
+      );
+    }
+
     const [rows] = await db.query(
       `SELECT *,
-       (locked_until IS NOT NULL AND locked_until > NOW()) AS is_locked
+       (
+         locked_until IS NOT NULL
+         AND locked_until > NOW()
+       ) AS is_locked
        FROM db_mtc_users
        WHERE email = ? OR nim = ?
        LIMIT 1`,
@@ -93,19 +143,21 @@ router.post(
 
     if (!u || !(await bcrypt.compare(pw, u.password_hash))) {
       if (u) {
-        const attempts = u.failed_attempts + 1;
+        const attempts = (u.failed_attempts || 0) + 1;
 
         if (attempts >= 5) {
           await db.query(
             `UPDATE db_mtc_users
              SET failed_attempts = 0,
-                 locked_until = DATE_ADD(NOW(), INTERVAL 15 MINUTE)
+                 locked_until = NOW() + INTERVAL '15 minutes'
              WHERE id = ?`,
             [u.id]
           );
         } else {
           await db.query(
-            "UPDATE db_mtc_users SET failed_attempts = ? WHERE id = ?",
+            `UPDATE db_mtc_users
+             SET failed_attempts = ?
+             WHERE id = ?`,
             [attempts, u.id]
           );
         }
@@ -153,26 +205,20 @@ router.post(
   })
 );
 
+// ======================================================
 // POST /api/v1/auth/register
+// REGISTRASI MAHASISWA
+// ======================================================
+
 router.post(
   "/auth/register",
   wrap(async (req, res) => {
-    const requestedRole =
-      req.body.role === "admin" ? "admin" : "mahasiswa";
-
-    const autoNim = String(
-      Math.floor(1000000000 + Math.random() * 9000000000)
-    );
+    const requestedRole = "mahasiswa";
 
     const f = {
       name: (req.body.name || "").trim(),
       email: (req.body.email || "").trim().toLowerCase(),
-
-      nim:
-        requestedRole === "admin" && !req.body.nim
-          ? autoNim
-          : (req.body.nim || "").trim(),
-
+      nim: (req.body.nim || "").trim(),
       phone: (req.body.phone || "").trim(),
     };
 
@@ -183,26 +229,17 @@ router.post(
       errors.push("Nama wajib diisi.");
     }
 
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email)) {
+    if (!isValidEmail(f.email)) {
       errors.push("Format email tidak valid.");
     }
 
     const dom = process.env.ALLOWED_EMAIL_DOMAIN;
 
-    if (requestedRole === "admin") {
-      if (!/@(mhsw\.)?pnj\.ac\.id$/.test(f.email)) {
-        errors.push(
-          "Admin wajib menggunakan email PNJ (@pnj.ac.id atau @mhsw.pnj.ac.id)."
-        );
-      }
-    } else if (dom && !f.email.endsWith("@" + dom)) {
+    if (dom && !f.email.endsWith("@" + dom.toLowerCase())) {
       errors.push(`Gunakan email kampus (@${dom}).`);
     }
 
-    if (
-      requestedRole !== "admin" &&
-      !/^\d{8,12}$/.test(f.nim)
-    ) {
+    if (!/^\d{8,12}$/.test(f.nim)) {
       errors.push("NIM harus berupa angka 8 sampai 12 digit.");
     }
 
@@ -228,19 +265,32 @@ router.post(
     }
 
     const [dup] = await db.query(
-      "SELECT id FROM db_mtc_users WHERE email = ? OR nim = ?",
+      `SELECT id
+       FROM db_mtc_users
+       WHERE email = ? OR nim = ?`,
       [f.email, f.nim]
     );
 
     if (dup.length) {
-      fail("Email atau NIM sudah terdaftar.", 409, "CONFLICT");
+      fail(
+        "Email atau NIM sudah terdaftar.",
+        409,
+        "CONFLICT"
+      );
     }
 
     const hash = await bcrypt.hash(pw, 10);
 
     await db.query(
       `INSERT INTO db_mtc_users
-       (name, email, nim, phone, password_hash, role)
+       (
+         name,
+         email,
+         nim,
+         phone,
+         password_hash,
+         role
+       )
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         f.name,
@@ -254,18 +304,22 @@ router.post(
 
     res.status(201).json({
       data: {
-        message: `Akun ${requestedRole} berhasil dibuat. Silakan masuk.`,
+        message: "Akun mahasiswa berhasil dibuat. Silakan masuk.",
       },
     });
   })
 );
 
+// ======================================================
 // GET /api/v1/auth/me
+// MENGAMBIL PROFIL TERBARU PENGGUNA LOGIN
+// ======================================================
+
 router.get(
   "/auth/me",
   requireLogin,
   wrap(async (req, res) => {
-    const [[me]] = await db.query(
+    const [rows] = await db.query(
       `SELECT
         id,
         name,
@@ -280,6 +334,16 @@ router.get(
        WHERE id = ?`,
       [req.user.id]
     );
+
+    const me = rows[0];
+
+    if (!me) {
+      fail(
+        "Data pengguna tidak ditemukan.",
+        404,
+        "NOT_FOUND"
+      );
+    }
 
     res.json({
       data: me,
@@ -287,90 +351,229 @@ router.get(
   })
 );
 
+// ======================================================
 // PUT /api/v1/auth/profile
+// EDIT PROFIL PENGGUNA LOGIN
+// ======================================================
+
 router.put(
   "/auth/profile",
   requireLogin,
   avatarUpload.single("avatar"),
   wrap(async (req, res) => {
+    const userId = req.user.id;
+
     const name = (req.body.name || "").trim();
 
-    const phone =
-      (req.body.phone || "").trim() || null;
+    const email = (req.body.email || "")
+      .trim()
+      .toLowerCase();
 
-    const class_name =
-      (req.body.class_name || "").trim() || null;
+    const phone = (req.body.phone || "").trim() || null;
 
-    const job_title =
-      (req.body.job_title ?? req.body.jabatan ?? "").trim() || null;
+    const job_title = (
+      req.body.job_title ??
+      req.body.jabatan ??
+      ""
+    ).trim() || null;
+
+    const newClassName =
+      req.body.class_name !== undefined
+        ? (req.body.class_name || "").trim() || null
+        : undefined;
+
+    // --------------------------------------------------
+    // VALIDASI NAMA
+    // --------------------------------------------------
 
     if (!name) {
+      if (req.file) {
+        fs.unlinkSync(req.file.path);
+      }
+
       fail("Nama wajib diisi.");
     }
 
-    // Ambil foto lama terlebih dahulu.
-    const [[oldUser]] = await db.query(
-      "SELECT avatar FROM db_mtc_users WHERE id = ?",
-      [req.user.id]
+    // --------------------------------------------------
+    // VALIDASI EMAIL
+    // --------------------------------------------------
+
+    if (!isValidEmail(email)) {
+      if (req.file) {
+        fs.unlinkSync(req.file.path);
+      }
+
+      fail("Format email tidak valid.");
+    }
+
+    // --------------------------------------------------
+    // VALIDASI NOMOR TELEPON
+    // --------------------------------------------------
+
+    if (
+      phone &&
+      !/^[0-9+\-\s]{8,20}$/.test(phone)
+    ) {
+      if (req.file) {
+        fs.unlinkSync(req.file.path);
+      }
+
+      fail("Format nomor telepon tidak valid.");
+    }
+
+    // --------------------------------------------------
+    // AMBIL DATA AKUN MILIK PENGGUNA YANG LOGIN
+    // --------------------------------------------------
+
+    const [oldRows] = await db.query(
+      `SELECT
+         id,
+         name,
+         email,
+         phone,
+         class_name,
+         job_title,
+         avatar,
+         role
+       FROM db_mtc_users
+       WHERE id = ?
+       LIMIT 1`,
+      [userId]
     );
+
+    const oldUser = oldRows[0];
 
     if (!oldUser) {
       if (req.file) {
         fs.unlinkSync(req.file.path);
       }
 
-      fail("Data pengguna tidak ditemukan.", 404, "NOT_FOUND");
+      fail(
+        "Data pengguna tidak ditemukan.",
+        404,
+        "NOT_FOUND"
+      );
     }
 
-    // Jika ada foto baru, gunakan alamat foto baru.
-    // Jika tidak ada, pertahankan foto lama.
+    // --------------------------------------------------
+    // CEK EMAIL DUPLIKAT
+    // --------------------------------------------------
+
+    const [duplicateRows] = await db.query(
+      `SELECT id
+       FROM db_mtc_users
+       WHERE LOWER(email) = LOWER(?)
+         AND id <> ?
+       LIMIT 1`,
+      [email, userId]
+    );
+
+    if (duplicateRows.length > 0) {
+      if (req.file) {
+        fs.unlinkSync(req.file.path);
+      }
+
+      fail(
+        "Email sudah digunakan oleh akun lain.",
+        409,
+        "EMAIL_ALREADY_EXISTS"
+      );
+    }
+
+    // --------------------------------------------------
+    // TENTUKAN DATA PROFIL
+    // --------------------------------------------------
+
     const avatarUrl = req.file
       ? `/uploads/avatars/${req.file.filename}`
       : oldUser.avatar || null;
 
-    await db.query(
-      `UPDATE db_mtc_users
-       SET name = ?,
+    const className =
+      newClassName !== undefined
+        ? newClassName
+        : oldUser.class_name || null;
+
+    // --------------------------------------------------
+    // UPDATE PROFIL BERDASARKAN ID AKUN LOGIN
+    // --------------------------------------------------
+
+    try {
+      await db.query(
+        `UPDATE db_mtc_users
+         SET
+           name = ?,
+           email = ?,
            phone = ?,
            class_name = ?,
            job_title = ?,
-           avatar = ?
-       WHERE id = ?`,
-      [
-        name,
-        phone,
-        class_name,
-        job_title,
-        avatarUrl,
-        req.user.id,
-      ]
-    );
+           avatar = ?,
+           updated_at = NOW()
+         WHERE id = ?`,
+        [
+          name,
+          email,
+          phone,
+          className,
+          job_title,
+          avatarUrl,
+          userId,
+        ]
+      );
 
-    // Ambil data terbaru setelah berhasil diperbarui.
-    const [[updatedUser]] = await db.query(
+    } catch (error) {
+      // Hapus file baru jika update database gagal.
+      if (req.file && fs.existsSync(req.file.path)) {
+        fs.unlinkSync(req.file.path);
+      }
+
+      throw error;
+    }
+
+    // --------------------------------------------------
+    // AMBIL DATA TERBARU DARI DATABASE
+    // --------------------------------------------------
+
+    const [updatedRows] = await db.query(
       `SELECT
-        id,
-        name,
-        email,
-        nim,
-        phone,
-        class_name,
-        job_title,
-        avatar,
-        role
+         id,
+         name,
+         email,
+         nim,
+         phone,
+         class_name,
+         job_title,
+         avatar,
+         role
        FROM db_mtc_users
        WHERE id = ?`,
-      [req.user.id]
+      [userId]
     );
 
-    // Hapus foto lama setelah foto baru berhasil disimpan.
+    const updatedUser = updatedRows[0];
+
+    if (!updatedUser) {
+      fail(
+        "Gagal mengambil data profil terbaru.",
+        500,
+        "PROFILE_UPDATE_ERROR"
+      );
+    }
+
+    // --------------------------------------------------
+    // HAPUS FOTO LAMA JIKA FOTO BARU BERHASIL DISIMPAN
+    // --------------------------------------------------
+
     if (
       req.file &&
       oldUser.avatar &&
       oldUser.avatar.startsWith("/uploads/avatars/")
     ) {
       const oldFilename = path.basename(oldUser.avatar);
-      const oldFilePath = path.join(avatarDir, oldFilename);
+
+      const oldFilePath = path.join(
+        avatarDir,
+        oldFilename
+      );
 
       if (
         fs.existsSync(oldFilePath) &&
@@ -379,6 +582,10 @@ router.put(
         fs.unlinkSync(oldFilePath);
       }
     }
+
+    // --------------------------------------------------
+    // RESPONSE
+    // --------------------------------------------------
 
     res.json({
       data: {

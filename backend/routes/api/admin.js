@@ -1,3 +1,4 @@
+
 const router = require('express').Router();
 const db = require('../../db');
 const { requireRole } = require('../../middleware/auth');
@@ -63,17 +64,35 @@ function validateMedicine(body) {
 router.get(
   '/dashboard',
   wrap(async (req, res) => {
+    // Statistik dashboard
     const [[stats]] = await db.query(
       `SELECT
-        (SELECT COUNT(*) FROM db_mtc_transaction
-          WHERE status = 'menunggu') AS menunggu,
-        (SELECT COUNT(*) FROM db_mtc_transaction
-          WHERE type = 'pinjam' AND status = 'diserahkan') AS dipinjam,
-        (SELECT COUNT(*) FROM db_mtc_donation
-          WHERE status = 'menunggu') AS donasi,
-        (SELECT COUNT(*) FROM db_mtc_medicine) AS obat`
+        (SELECT COUNT(*)
+         FROM db_mtc_users
+         WHERE role = 'mahasiswa') AS total_mahasiswa,
+
+        (SELECT COUNT(*)
+         FROM db_mtc_medicine) AS total_obat,
+
+        (SELECT COUNT(*)
+         FROM db_mtc_transaction
+         WHERE status = 'selesai') AS selesai,
+
+        (SELECT COUNT(*)
+         FROM db_mtc_transaction
+         WHERE status = 'menunggu') AS menunggu,
+
+        (SELECT COUNT(*)
+         FROM db_mtc_transaction
+         WHERE type = 'pinjam'
+           AND status = 'diserahkan') AS dipinjam,
+
+        (SELECT COUNT(*)
+         FROM db_mtc_donation
+         WHERE status = 'menunggu') AS donasi`
     );
 
+    // Obat dengan stok rendah
     const [low_stock_medicines] = await db.query(
       `SELECT id, name, stock
        FROM db_mtc_medicine
@@ -82,6 +101,7 @@ router.get(
       [parseInt(process.env.LOW_STOCK, 10) || 5]
     );
 
+    // Transaksi terbaru
     const [latest_transactions] = await db.query(
       `SELECT
         t.*,
@@ -95,8 +115,11 @@ router.get(
        LIMIT 10`
     );
 
+    // Donasi terbaru
     const [latest_donations] = await db.query(
-      `SELECT d.*, u.name AS user_name
+      `SELECT
+        d.*,
+        u.name AS user_name
        FROM db_mtc_donation d
        JOIN db_mtc_users u ON u.id = d.user_id
        ORDER BY d.updated_at DESC
@@ -124,15 +147,21 @@ router.get(
 
     const [rows] = q
       ? await db.query(
-          `SELECT id, name, email, nim, phone, class_name, created_at
+          `SELECT
+            id, name, email, nim, phone, class_name, created_at
            FROM db_mtc_users
            WHERE role = 'mahasiswa'
-             AND (name LIKE ? OR nim LIKE ? OR email LIKE ?)
+             AND (
+               name LIKE ?
+               OR nim LIKE ?
+               OR email LIKE ?
+             )
            ORDER BY name`,
           [`%${q}%`, `%${q}%`, `%${q}%`]
         )
       : await db.query(
-          `SELECT id, name, email, nim, phone, class_name, created_at
+          `SELECT
+            id, name, email, nim, phone, class_name, created_at
            FROM db_mtc_users
            WHERE role = 'mahasiswa'
            ORDER BY name`
@@ -152,8 +181,16 @@ router.get(
   wrap(async (req, res) => {
     const [rows] = await db.query(
       `SELECT
-        id, name, category, type, description,
-        usage_info, image_url, stock, created_at, updated_at
+        id,
+        name,
+        category,
+        type,
+        description,
+        usage_info,
+        image_url,
+        stock,
+        created_at,
+        updated_at
        FROM db_mtc_medicine
        ORDER BY name ASC`
     );
@@ -173,7 +210,15 @@ router.post(
     try {
       const [result] = await db.query(
         `INSERT INTO db_mtc_medicine
-          (name, category, type, description, usage_info, image_url, stock)
+          (
+            name,
+            category,
+            type,
+            description,
+            usage_info,
+            image_url,
+            stock
+          )
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
         [
           medicine.name,
@@ -214,7 +259,9 @@ router.put(
 
     if (!existing) notFound('Obat');
 
-    const newImage = req.file ? imageUrl(req.file) : existing.image_url;
+    const newImage = req.file
+      ? imageUrl(req.file)
+      : existing.image_url;
 
     try {
       await db.query(
@@ -263,7 +310,9 @@ router.delete(
     const id = idParam(req);
 
     const [[existing]] = await db.query(
-      `SELECT id, image_url FROM db_mtc_medicine WHERE id = ?`,
+      `SELECT id, image_url
+       FROM db_mtc_medicine
+       WHERE id = ?`,
       [id]
     );
 
@@ -275,7 +324,9 @@ router.delete(
         [id]
       );
     } catch (error) {
-      if (error.code === 'ER_ROW_IS_REFERENCED_2') {
+      if (
+        error.code === 'ER_ROW_IS_REFERENCED_2'
+      ) {
         throw apiError(
           'Obat tidak bisa dihapus karena sudah digunakan dalam transaksi atau donasi.',
           409,

@@ -2,10 +2,10 @@
 const router = require('express').Router();
 const db = require('../../db');
 const { requireRole } = require('../../middleware/auth');
+const { notify } = require('../../lib/notify');
 
 // ========================================
 // MIDDLEWARE ADMIN
-// Hanya berlaku untuk endpoint transaksi admin.
 // ========================================
 
 router.use(
@@ -15,7 +15,6 @@ router.use(
 
 // ========================================
 // GET DATA PENGAJUAN DAN PENGEMBALIAN
-// GET /api/v1/admin/transactions
 // ========================================
 
 router.get('/admin/transactions', async (req, res) => {
@@ -70,15 +69,13 @@ router.get('/admin/transactions', async (req, res) => {
     }));
 
     const returns = rows
-      .filter((item) => {
-        return (
-          item.type === 'pinjam' &&
-          (
-            Number(item.return_requested) === 1 ||
-            item.status === 'dikembalikan'
-          )
-        );
-      })
+      .filter((item) => (
+        item.type === 'pinjam' &&
+        (
+          Number(item.return_requested) === 1 ||
+          item.status === 'dikembalikan'
+        )
+      ))
       .map((item) => ({
         ...item,
         nama: item.user_name,
@@ -101,10 +98,7 @@ router.get('/admin/transactions', async (req, res) => {
       },
     });
   } catch (error) {
-    console.error(
-      'Gagal mengambil transaksi admin:',
-      error
-    );
+    console.error('Gagal mengambil transaksi admin:', error);
 
     return res.status(500).json({
       success: false,
@@ -114,15 +108,23 @@ router.get('/admin/transactions', async (req, res) => {
 });
 
 // ========================================
-// SETUJU / TOLAK PENGAJUAN
+// SETUJUI / TOLAK PENGAJUAN
 // PUT /api/v1/admin/transactions/:id
 // ========================================
 
 router.put('/admin/transactions/:id', async (req, res) => {
   const id = Number(req.params.id);
+
   const status = String(
     req.body?.status || ''
   ).toLowerCase();
+
+  const adminNote = String(
+    req.body?.admin_note ??
+    req.body?.note ??
+    req.body?.catatan ??
+    ''
+  ).trim();
 
   if (!Number.isInteger(id) || id < 1) {
     return res.status(400).json({
@@ -144,10 +146,14 @@ router.put('/admin/transactions/:id', async (req, res) => {
     await connection.beginTransaction();
 
     const [transactions] = await connection.query(
-      `SELECT *
-       FROM db_mtc_transaction
-       WHERE id = ?
-       FOR UPDATE`,
+      `SELECT
+         t.*,
+         m.name AS medicine_name
+       FROM db_mtc_transaction t
+       LEFT JOIN db_mtc_medicine m
+         ON m.id = t.medicine_id
+       WHERE t.id = ?
+       FOR UPDATE OF t`,
       [id]
     );
 
@@ -174,7 +180,7 @@ router.put('/admin/transactions/:id', async (req, res) => {
         `UPDATE db_mtc_medicine
          SET stock = stock - ?
          WHERE id = ?
-         AND stock >= ?`,
+           AND stock >= ?`,
         [
           transaction.qty,
           transaction.medicine_id,
@@ -193,9 +199,31 @@ router.put('/admin/transactions/:id', async (req, res) => {
 
     await connection.query(
       `UPDATE db_mtc_transaction
-       SET status = ?
+       SET status = ?,
+           admin_note = ?
        WHERE id = ?`,
-      [status, id]
+      [status, adminNote || null, id]
+    );
+
+    const namaObat = transaction.medicine_name || 'Item medis';
+
+    const notificationTitle =
+      status === 'disetujui'
+        ? 'Pengajuan Obat Disetujui'
+        : 'Pengajuan Obat Ditolak';
+
+    const notificationBody =
+      status === 'disetujui'
+        ? `Pengajuan ${namaObat} sebanyak ${transaction.qty} item telah disetujui admin.`
+        : `Pengajuan ${namaObat} sebanyak ${transaction.qty} item ditolak admin.`;
+
+    await notify(
+      transaction.user_id,
+      notificationTitle,
+      adminNote
+        ? `${notificationBody} Catatan admin: ${adminNote}`
+        : notificationBody,
+      connection
     );
 
     await connection.commit();
@@ -204,22 +232,27 @@ router.put('/admin/transactions/:id', async (req, res) => {
       success: true,
       message:
         status === 'disetujui'
-          ? 'Pengajuan berhasil disetujui.'
-          : 'Pengajuan berhasil ditolak.',
+          ? 'Pengajuan berhasil disetujui dan mahasiswa telah diberi notifikasi.'
+          : 'Pengajuan berhasil ditolak dan mahasiswa telah diberi notifikasi.',
+      data: {
+        id,
+        status,
+        admin_note: adminNote || null,
+      },
     });
   } catch (error) {
     if (connection) {
-      await connection.rollback();
+      try {
+        await connection.rollback();
+      } catch (rollbackError) {
+        console.error('Rollback error:', rollbackError);
+      }
     }
 
-    console.error(
-      'Gagal memproses pengajuan:',
-      error
-    );
+    console.error('Gagal memproses pengajuan:', error);
 
     return res.status(500).json({
-      message:
-        'Terjadi kesalahan saat memproses pengajuan.',
+      message: 'Terjadi kesalahan saat memproses pengajuan.',
     });
   } finally {
     if (connection) {
@@ -229,7 +262,7 @@ router.put('/admin/transactions/:id', async (req, res) => {
 });
 
 // ========================================
-// SETUJU / TOLAK PENGEMBALIAN
+// SETUJUI / TOLAK PENGEMBALIAN
 // PUT /api/v1/admin/transactions/:id/return
 // ========================================
 
@@ -245,6 +278,13 @@ router.put(
     const condition = String(
       req.body?.condition || 'baik'
     ).toLowerCase();
+
+    const adminNote = String(
+      req.body?.admin_note ??
+      req.body?.note ??
+      req.body?.catatan ??
+      ''
+    ).trim();
 
     if (!Number.isInteger(id) || id < 1) {
       return res.status(400).json({
@@ -296,21 +336,15 @@ router.put(
         await connection.rollback();
 
         return res.status(400).json({
-          message:
-            'Belum ada permintaan pengembalian untuk transaksi ini.',
+          message: 'Belum ada permintaan pengembalian untuk transaksi ini.',
         });
       }
 
-      if (
-        !['disetujui', 'diserahkan'].includes(
-          transaction.status
-        )
-      ) {
+      if (transaction.status !== 'diserahkan') {
         await connection.rollback();
 
         return res.status(400).json({
-          message:
-            'Status peminjaman tidak memungkinkan pengembalian.',
+          message: 'Status peminjaman tidak memungkinkan pengembalian.',
         });
       }
 
@@ -320,25 +354,29 @@ router.put(
            SET status = 'dikembalikan',
                return_requested = 0,
                return_condition = ?,
-               admin_note = NULL
+               admin_note = ?
            WHERE id = ?`,
-          [condition, id]
+          [condition, adminNote || null, id]
         );
 
-        // Stok hanya bertambah jika kondisi obat baik.
         if (condition === 'baik') {
           await connection.query(
             `UPDATE db_mtc_medicine
              SET stock = stock + ?
              WHERE id = ?`,
-            [
-              transaction.qty,
-              transaction.medicine_id,
-            ]
+            [transaction.qty, transaction.medicine_id]
           );
         }
+
+        await notify(
+          transaction.user_id,
+          'Pengembalian Berhasil',
+          condition === 'baik'
+            ? `Pengembalian alat untuk transaksi #${id} telah disetujui. Barang diterima dalam kondisi baik.`
+            : `Pengembalian alat untuk transaksi #${id} telah dikonfirmasi. Barang diterima dalam kondisi rusak. ${adminNote}`,
+          connection
+        );
       } else {
-        // Pengembalian ditolak, mahasiswa dapat mengajukan ulang.
         await connection.query(
           `UPDATE db_mtc_transaction
            SET return_requested = 0,
@@ -346,9 +384,17 @@ router.put(
                admin_note = ?
            WHERE id = ?`,
           [
-            'Pengembalian ditolak oleh Admin. Silakan ajukan kembali.',
+            adminNote || 'Pengembalian ditolak oleh Admin. Silakan hubungi admin untuk informasi lebih lanjut.',
             id,
           ]
+        );
+
+        await notify(
+          transaction.user_id,
+          'Pengembalian Belum Disetujui',
+          adminNote ||
+            `Pengajuan pengembalian untuk transaksi #${id} belum disetujui admin. Silakan hubungi admin.`,
+          connection
         );
       }
 
@@ -358,24 +404,22 @@ router.put(
         success: true,
         message:
           decision === 'approve'
-            ? condition === 'baik'
-              ? 'Pengembalian berhasil dikonfirmasi. Stok telah diperbarui.'
-              : 'Pengembalian dikonfirmasi. Barang rusak tidak ditambahkan ke stok.'
-            : 'Pengembalian ditolak. Mahasiswa dapat mengajukan kembali.',
+            ? 'Pengembalian berhasil dikonfirmasi dan mahasiswa telah diberi notifikasi.'
+            : 'Pengembalian ditolak dan mahasiswa telah diberi notifikasi.',
       });
     } catch (error) {
       if (connection) {
-        await connection.rollback();
+        try {
+          await connection.rollback();
+        } catch (rollbackError) {
+          console.error('Rollback error:', rollbackError);
+        }
       }
 
-      console.error(
-        'Gagal memproses pengembalian:',
-        error
-      );
+      console.error('Gagal memproses pengembalian:', error);
 
       return res.status(500).json({
-        message:
-          'Terjadi kesalahan saat memproses pengembalian.',
+        message: 'Terjadi kesalahan saat memproses pengembalian.',
       });
     } finally {
       if (connection) {

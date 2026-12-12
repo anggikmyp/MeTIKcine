@@ -43,4 +43,7 @@ function requireRole(...allowedRoles) {
   return [requireLogin, checkRole];
 }
 
-module.exports = { requireLogin, requireRole };
+module.exports = {
+  requireLogin,
+  requireRole
+};

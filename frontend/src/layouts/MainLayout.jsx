@@ -9,7 +9,6 @@ import womanAvatar from '../assets/woman.png';
 import bebekAvatar from '../assets/fotobebek.jpg';
 import { API_ORIGIN } from '../services/api';
 
-// Mengubah alamat foto dari database menjadi URL yang bisa dibuka browser.
 const resolveAvatarUrl = (avatar) => {
   if (!avatar) return null;
 
@@ -35,6 +34,12 @@ export default function MainLayout() {
     navigate('/login');
   };
 
+  const handleProfile = () => {
+    setProfileMenuOpen(false);
+    navigate(user?.role === 'admin' ? '/admin/profile' : '/profile');
+  };
+
+  // MENU ADMIN
   const adminMenus = [
     { label: 'Dashboard', to: '/admin', exact: true },
     { label: 'Daftar Obat', to: '/admin/medicines', exact: true },
@@ -44,11 +49,13 @@ export default function MainLayout() {
     { label: 'Data Mahasiswa', to: '/admin/users', exact: true },
   ];
 
+  // MENU MAHASISWA
   const studentTopMenus = [
-    { label: 'Beranda', to: '/dashboard' },
+    { label: 'Dashboard', to: '/dashboard' },
+    { label: 'Riwayat', to: '/transactions' },
+    { label: 'Obat', to: '/medicines' },
     { label: 'Donasi', to: '/donations' },
     { label: 'Pusat Bantuan', to: '/help' },
-    { label: 'Obat', to: '/medicines' },
   ];
 
   const isStudent = user?.role === 'mahasiswa';
@@ -67,11 +74,11 @@ export default function MainLayout() {
     return location.pathname.startsWith(item.to);
   };
 
-  // =========================
+  // ========================================
   // TAMPILAN MAHASISWA
-  // =========================
+  // ========================================
   if (isStudent) {
-    const displayName = user?.name || user?.username || 'Caelune Anzieta';
+    const displayName = user?.name || user?.username || 'Mahasiswa';
 
     const displaySub = user?.prodi
       ? `Mahasiswa ${user.prodi}`
@@ -82,6 +89,7 @@ export default function MainLayout() {
         style={{ fontFamily: "'Inter', sans-serif" }}
         className="min-h-screen w-full bg-white flex flex-col justify-between"
       >
+        {/* HEADER */}
         <header className="w-full bg-[#1D63DC] text-white shadow-sm sticky top-0 z-30">
           <div className="max-w-[1380px] mx-auto px-5 sm:px-10 h-[76px] flex items-center justify-between gap-4">
             <div className="flex items-center gap-6 lg:gap-12">
@@ -92,6 +100,7 @@ export default function MainLayout() {
                 MeTIKcine
               </Link>
 
+              {/* NAVIGASI DESKTOP */}
               <nav className="hidden md:flex items-center gap-2 lg:gap-3">
                 {studentTopMenus.map((item) => {
                   const isActive = location.pathname === item.to;
@@ -100,7 +109,7 @@ export default function MainLayout() {
                     <NavLink
                       key={item.label}
                       to={item.to}
-                      className={`px-5 py-1.5 rounded-full text-[15px] transition ${
+                      className={`px-4 lg:px-5 py-1.5 rounded-full text-[14px] lg:text-[15px] transition ${
                         isActive
                           ? 'bg-white text-[#1D63DC] font-semibold shadow-xs'
                           : 'text-white/95 font-medium hover:bg-white/15'
@@ -113,6 +122,7 @@ export default function MainLayout() {
               </nav>
             </div>
 
+            {/* PROFIL MAHASISWA */}
             <div className="relative">
               <button
                 type="button"
@@ -131,7 +141,7 @@ export default function MainLayout() {
 
                 <div className="h-10 w-10 rounded-full bg-white/20 border border-white/40 flex items-center justify-center overflow-hidden shrink-0">
                   <img
-                    src={resolveAvatarUrl(user?.avatar) || womanAvatar}
+                    src={resolveAvatarUrl(user?.avatar || user?.photo) || womanAvatar}
                     alt={displayName}
                     className="h-full w-full object-cover"
                     onError={(e) => {
@@ -142,30 +152,40 @@ export default function MainLayout() {
               </button>
 
               {profileMenuOpen && (
-                <div className="absolute right-0 mt-2.5 w-48 rounded-xl bg-white shadow-lg border border-gray-100 py-2 text-gray-800 z-40">
-                  <div className="px-4 py-2 border-b border-gray-100 sm:hidden">
+                <div className="absolute right-0 mt-2.5 w-52 rounded-xl bg-white shadow-lg border border-gray-100 py-2 text-gray-800 z-40">
+                  <div className="px-4 py-3 border-b border-gray-100">
                     <p className="text-xs font-bold text-gray-900 truncate">
                       {displayName}
                     </p>
-
                     <p className="text-[11px] text-gray-500 truncate">
-                      {displaySub}
+                      {user?.email || displaySub}
                     </p>
                   </div>
 
                   <button
                     type="button"
-                    onClick={handleLogout}
-                    className="w-full text-left px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 transition cursor-pointer"
+                    onClick={handleProfile}
+                    className="w-full flex items-center gap-3 text-left px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition cursor-pointer"
                   >
-                    Keluar / Logout
+                    <span>👤</span>
+                    <span>Profil Saya</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-3 text-left px-4 py-3 text-sm font-semibold text-red-600 hover:bg-red-50 transition cursor-pointer"
+                  >
+                    <span>↪</span>
+                    <span>Keluar / Logout</span>
                   </button>
                 </div>
               )}
             </div>
           </div>
 
-          <nav className="flex md:hidden items-center justify-around border-t border-white/15 px-3 py-2 text-xs">
+          {/* NAVIGASI MOBILE */}
+          <nav className="flex md:hidden items-center justify-around border-t border-white/15 px-2 py-2 text-xs overflow-x-auto">
             {studentTopMenus.map((item) => {
               const isActive = location.pathname === item.to;
 
@@ -173,7 +193,7 @@ export default function MainLayout() {
                 <NavLink
                   key={item.label}
                   to={item.to}
-                  className={`px-3 py-1 rounded-full transition ${
+                  className={`shrink-0 px-3 py-1.5 rounded-full transition ${
                     isActive
                       ? 'bg-white text-[#1D63DC] font-semibold'
                       : 'text-white/90'
@@ -186,10 +206,12 @@ export default function MainLayout() {
           </nav>
         </header>
 
+        {/* KONTEN HALAMAN */}
         <main className="flex-1 w-full">
           <Outlet />
         </main>
 
+        {/* FOOTER */}
         <footer
           className="w-full text-white pt-10 pb-6 px-6 sm:px-12 select-none"
           style={{
@@ -219,11 +241,7 @@ export default function MainLayout() {
                   aria-label="WhatsApp MeTIKcine"
                   className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-xs hover:scale-105 transition"
                 >
-                  <img
-                    src={whatsappIcon}
-                    alt="WhatsApp"
-                    className="h-5 w-5 object-contain"
-                  />
+                  <img src={whatsappIcon} alt="WhatsApp" className="h-5 w-5 object-contain" />
                 </a>
 
                 <a
@@ -233,11 +251,7 @@ export default function MainLayout() {
                   aria-label="Instagram MeTIKcine"
                   className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-xs hover:scale-105 transition"
                 >
-                  <img
-                    src={igIcon}
-                    alt="Instagram"
-                    className="h-5 w-5 object-contain"
-                  />
+                  <img src={igIcon} alt="Instagram" className="h-5 w-5 object-contain" />
                 </a>
 
                 <a
@@ -245,11 +259,7 @@ export default function MainLayout() {
                   aria-label="Telepon MeTIKcine"
                   className="h-9 w-9 rounded-full bg-white flex items-center justify-center shadow-xs hover:scale-105 transition"
                 >
-                  <img
-                    src={phoneIcon}
-                    alt="Telepon"
-                    className="h-5 w-5 object-contain"
-                  />
+                  <img src={phoneIcon} alt="Telepon" className="h-5 w-5 object-contain" />
                 </a>
               </div>
             </div>
@@ -265,9 +275,9 @@ export default function MainLayout() {
     );
   }
 
-  // =========================
+  // ========================================
   // TAMPILAN ADMIN
-  // =========================
+  // ========================================
   return (
     <div
       style={{ fontFamily: "'Inter', sans-serif" }}

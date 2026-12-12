@@ -7,18 +7,23 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 
-// ========================================
+// ============================================================
 // CEK KONFIGURASI ENV
-// ========================================
+// ============================================================
 
 if (!process.env.JWT_SECRET) {
   console.error('JWT_SECRET belum diisi di file .env');
   process.exit(1);
 }
 
-// ========================================
+if (!process.env.DATABASE_URL) {
+  console.error('DATABASE_URL belum diisi di file .env');
+  process.exit(1);
+}
+
+// ============================================================
 // PERSIAPAN FOLDER UPLOAD
-// ========================================
+// ============================================================
 
 const publicUploadsDir = path.join(
   __dirname,
@@ -41,11 +46,13 @@ fs.mkdirSync(
   { recursive: true }
 );
 
-// ========================================
+// ============================================================
 // INISIALISASI EXPRESS
-// ========================================
+// ============================================================
 
 const app = express();
+
+app.disable('x-powered-by');
 
 app.use(
   helmet({
@@ -55,26 +62,35 @@ app.use(
   })
 );
 
-// ========================================
+// ============================================================
 // CORS
-// ========================================
+// ============================================================
 
 const origins = (process.env.CORS_ORIGIN || '')
   .split(',')
-  .map((s) => s.trim())
+  .map((origin) => origin.trim())
   .filter(Boolean);
 
 app.use(
   cors({
-    origin: origins.length ? origins : true
+    origin: origins.length ? origins : true,
+    credentials: true
   })
 );
 
-// ========================================
+// ============================================================
 // MIDDLEWARE
-// ========================================
+// ============================================================
 
-app.use(express.json());
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({
+  extended: true,
+  limit: '10mb'
+}));
+
+// ============================================================
+// STATIC FILE UPLOAD
+// ============================================================
 
 app.use(
   '/uploads',
@@ -86,21 +102,23 @@ app.use(
   express.static(rootUploadsDir)
 );
 
-// ========================================
+// ============================================================
 // HEALTH CHECK
-// ========================================
+// ============================================================
 
 app.get('/api/v1/health', (req, res) => {
   res.json({
     data: {
-      status: 'ok'
+      status: 'ok',
+      message: 'MeTIKcine API berjalan.',
+      database: 'PostgreSQL Supabase'
     }
   });
 });
 
-// ========================================
+// ============================================================
 // MEMUAT ROUTE API
-// ========================================
+// ============================================================
 
 const apiDir = path.join(
   __dirname,
@@ -109,60 +127,92 @@ const apiDir = path.join(
 );
 
 if (!fs.existsSync(apiDir)) {
-  console.error('Folder routes/api tidak ditemukan:', apiDir);
+  console.error(
+    'Folder routes/api tidak ditemukan:',
+    apiDir
+  );
+
   process.exit(1);
 }
 
-// Route umum dipasang pada /api/v1.
-// admin.js tidak dimasukkan di sini karena
-// akan dipasang khusus pada /api/v1/admin.
+// Daftar route yang dimuat secara otomatis.
+// admin.js dimuat secara terpisah.
 
-fs.readdirSync(apiDir)
+const routeFiles = fs.readdirSync(apiDir)
   .filter((file) => {
-    return file.endsWith('.js') && file !== 'admin.js';
+    return (
+      file.endsWith('.js') &&
+      file !== 'admin.js'
+    );
   })
-  .sort()
-  .forEach((file) => {
-    try {
-      console.log(`Memuat route: ${file}`);
+  .sort();
 
-      const route = require(
-        path.join(apiDir, file)
+console.log('\n================================');
+console.log('MEMUAT ROUTE API METIKCINE');
+console.log('================================');
+
+for (const file of routeFiles) {
+  try {
+    const routePath = path.join(apiDir, file);
+    const route = require(routePath);
+
+    if (typeof route !== 'function') {
+      throw new Error(
+        `${file} tidak mengekspor Express Router yang valid.`
       );
-
-      app.use('/api/v1', route);
-
-      console.log(`Berhasil memuat: ${file}`);
-    } catch (error) {
-      console.error(`GAGAL MEMUAT ROUTE: ${file}`);
-      console.error(error);
-      throw error;
     }
-  });
 
-// ========================================
-// ROUTE ADMIN
-// ========================================
+    app.use('/api/v1', route);
 
-try {
-  console.log('Memuat route: admin.js');
+    console.log(`✓ Berhasil memuat: ${file}`);
 
-  const adminRoute = require(
-    path.join(apiDir, 'admin.js')
-  );
+  } catch (error) {
+    console.error(`✗ Gagal memuat route: ${file}`);
+    console.error(error);
 
-  app.use('/api/v1/admin', adminRoute);
-
-  console.log('Berhasil memuat: admin.js');
-} catch (error) {
-  console.error('GAGAL MEMUAT ROUTE: admin.js');
-  console.error(error);
-  throw error;
+    process.exit(1);
+  }
 }
 
-// ========================================
+// ============================================================
+// ROUTE ADMIN
+// ============================================================
+
+try {
+  const adminPath = path.join(
+    apiDir,
+    'admin.js'
+  );
+
+  if (fs.existsSync(adminPath)) {
+    const adminRoute = require(adminPath);
+
+    if (typeof adminRoute !== 'function') {
+      throw new Error(
+        'admin.js tidak mengekspor Express Router yang valid.'
+      );
+    }
+
+    app.use('/api/v1/admin', adminRoute);
+
+    console.log('✓ Berhasil memuat: admin.js');
+
+  } else {
+    console.log('! admin.js tidak ditemukan, dilewati.');
+  }
+
+} catch (error) {
+  console.error('✗ Gagal memuat route admin.js');
+  console.error(error);
+
+  process.exit(1);
+}
+
+console.log('================================\n');
+
+// ============================================================
 // ENDPOINT TIDAK DITEMUKAN
-// ========================================
+// ============================================================
 
 app.use((req, res) => {
   res.status(404).json({
@@ -173,11 +223,12 @@ app.use((req, res) => {
   });
 });
 
-// ========================================
+// ============================================================
 // ERROR HANDLER
-// ========================================
+// ============================================================
 
 app.use((err, req, res, next) => {
+  // JSON tidak valid
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({
       error: {
@@ -187,6 +238,7 @@ app.use((err, req, res, next) => {
     });
   }
 
+  // Payload terlalu besar
   if (err.type === 'entity.too.large') {
     return res.status(413).json({
       error: {
@@ -196,6 +248,7 @@ app.use((err, req, res, next) => {
     });
   }
 
+  // Error aplikasi yang dibuat oleh helper fail()
   if (err.user) {
     return res.status(err.status || 400).json({
       error: {
@@ -208,6 +261,7 @@ app.use((err, req, res, next) => {
     });
   }
 
+  // Error server lainnya
   console.error('SERVER ERROR:', err);
 
   res.status(500).json({
@@ -218,12 +272,37 @@ app.use((err, req, res, next) => {
   });
 });
 
-// ========================================
+// ============================================================
 // MENJALANKAN SERVER
-// ========================================
+// ============================================================
 
-const port = process.env.PORT || 3000;
+const PORT = process.env.PORT || 3000;
 
-app.listen(port, () => {
-  console.log(`API berjalan di http://localhost:${port}`);
+const server = app.listen(PORT, () => {
+  console.log('================================');
+  console.log('       METIKCINE BACKEND');
+  console.log('================================');
+  console.log(`API      : http://localhost:${PORT}/api/v1`);
+  console.log(`Health   : http://localhost:${PORT}/api/v1/health`);
+  console.log('Database : Supabase PostgreSQL');
+  console.log('Status   : SERVER BERJALAN');
+  console.log('================================');
 });
+
+// ============================================================
+// PENANGANAN SERVER
+// ============================================================
+
+process.on('unhandledRejection', (reason) => {
+  console.error('UNHANDLED REJECTION:', reason);
+});
+
+process.on('uncaughtException', (error) => {
+  console.error('UNCAUGHT EXCEPTION:', error);
+
+  server.close(() => {
+    process.exit(1);
+  });
+});
+
+module.exports = app;
