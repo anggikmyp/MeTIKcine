@@ -1,3 +1,4 @@
+
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
@@ -8,12 +9,20 @@ const API_ORIGIN =
 
 const resolveAvatarUrl = (avatar) => {
   if (!avatar) return null;
-  if (avatar.startsWith('blob:') || avatar.startsWith('http')) return avatar;
+
+  if (
+    avatar.startsWith('blob:') ||
+    avatar.startsWith('http://') ||
+    avatar.startsWith('https://')
+  ) {
+    return avatar;
+  }
+
   return `${API_ORIGIN}${avatar.startsWith('/') ? '' : '/'}${avatar}`;
 };
 
 export default function AdminProfilePage() {
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const navigate = useNavigate();
   const fileInputRef = useRef(null);
 
@@ -23,10 +32,13 @@ export default function AdminProfilePage() {
     phone: user?.phone || user?.no_telp || '081234567890',
     jabatan: user?.job_title || user?.jabatan || user?.role || 'Admin UKS',
   });
+
   const [photoFile, setPhotoFile] = useState(null);
+
   const [photoPreview, setPhotoPreview] = useState(
     resolveAvatarUrl(user?.avatar || user?.photo)
   );
+
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
@@ -37,9 +49,12 @@ export default function AdminProfilePage() {
         name: user.name || user.username || prev.name,
         email: user.email || prev.email,
         phone: user.phone || user.no_telp || prev.phone,
-        jabatan: user.job_title || user.jabatan || user.role || prev.jabatan,
+        jabatan:
+          user.job_title || user.jabatan || user.role || prev.jabatan,
       }));
+
       const rawAvatar = user.avatar || user.photo;
+
       if (rawAvatar) {
         setPhotoPreview(resolveAvatarUrl(rawAvatar));
       }
@@ -48,21 +63,45 @@ export default function AdminProfilePage() {
 
   const handlePhotoChange = (e) => {
     const file = e.target.files?.[0];
+
     if (!file) return;
+
+    const allowedTypes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/gif',
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      setError('Format foto harus JPG, PNG, WEBP, atau GIF.');
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Ukuran foto maksimal 2 MB.');
+      return;
+    }
+
     setPhotoFile(file);
     setPhotoPreview(URL.createObjectURL(file));
+    setError('');
+    setFeedback('');
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     setLoading(true);
     setFeedback('');
     setError('');
 
     try {
       let response;
+
       if (photoFile) {
         const payload = new FormData();
+
         payload.append('name', formData.name);
         payload.append('email', formData.email);
         payload.append('phone', formData.phone);
@@ -90,34 +129,65 @@ export default function AdminProfilePage() {
       const mergedUser = {
         ...user,
         ...formData,
-        job_title: serverUser.job_title ?? formData.jabatan,
-        jabatan: serverUser.job_title ?? serverUser.jabatan ?? formData.jabatan,
         ...serverUser,
+        name: serverUser.name || formData.name,
+        email: serverUser.email || formData.email,
+        phone: serverUser.phone ?? formData.phone,
+        job_title: serverUser.job_title ?? formData.jabatan,
+        jabatan:
+          serverUser.job_title ||
+          serverUser.jabatan ||
+          formData.jabatan,
+        avatar:
+          serverUser.avatar ||
+          user?.avatar ||
+          user?.photo ||
+          null,
         role: serverUser.role || user?.role || 'admin',
       };
 
+      // Simpan data terbaru ke localStorage.
       localStorage.setItem('user', JSON.stringify(mergedUser));
+
+      // Perbarui AuthContext agar sidebar langsung berubah.
+      setUser(mergedUser);
+
+      // Perbarui preview foto profil.
       setPhotoPreview(
         resolveAvatarUrl(mergedUser.avatar || mergedUser.photo)
       );
+
       setPhotoFile(null);
 
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+
       setFeedback('Profil berhasil diperbarui!');
-      setTimeout(() => setFeedback(''), 2500);
+
+      setTimeout(() => {
+        setFeedback('');
+      }, 2500);
     } catch (err) {
       const serverMessage =
         err.response?.data?.error?.message ||
         err.response?.data?.message ||
         err.message ||
         'Gagal memperbarui profil.';
-      setError(`${serverMessage} (Status: ${err.response?.status ?? 'Network'})`);
+
+      setError(
+        `${serverMessage} (Status: ${err.response?.status ?? 'Network'})`
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
+    <div
+      style={{ fontFamily: "'Inter', sans-serif" }}
+      className="w-full"
+    >
       <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-8">
         Profil Saya
       </h1>
@@ -143,9 +213,12 @@ export default function AdminProfilePage() {
                   src={photoPreview}
                   alt="Foto Profil"
                   className="h-full w-full object-cover"
+                  onError={() => setPhotoPreview(null)}
                 />
               ) : (
-                <span className="text-[13px] font-bold text-black">FOTO</span>
+                <span className="text-[13px] font-bold text-black">
+                  FOTO
+                </span>
               )}
             </div>
 
@@ -157,7 +230,7 @@ export default function AdminProfilePage() {
               <input
                 ref={fileInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif"
                 onChange={handlePhotoChange}
                 className="hidden"
               />
@@ -180,6 +253,7 @@ export default function AdminProfilePage() {
                     d="M12 15V4m0 0L8 8m4-4l4 4M4 15v3a2 2 0 002 2h12a2 2 0 002-2v-3"
                   />
                 </svg>
+
                 <span>Unggah Foto</span>
               </button>
             </div>
@@ -193,12 +267,16 @@ export default function AdminProfilePage() {
               >
                 Nama
               </label>
+
               <input
                 id="profile-name"
                 type="text"
                 value={formData.name}
                 onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, name: e.target.value }))
+                  setFormData((prev) => ({
+                    ...prev,
+                    name: e.target.value,
+                  }))
                 }
                 placeholder="admin"
                 className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
@@ -212,12 +290,16 @@ export default function AdminProfilePage() {
               >
                 Email
               </label>
+
               <input
                 id="profile-email"
                 type="email"
                 value={formData.email}
                 onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, email: e.target.value }))
+                  setFormData((prev) => ({
+                    ...prev,
+                    email: e.target.value,
+                  }))
                 }
                 placeholder="admin@metikcine.pnj.ac.id"
                 className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
@@ -231,12 +313,16 @@ export default function AdminProfilePage() {
               >
                 No Telp
               </label>
+
               <input
                 id="profile-phone"
                 type="text"
                 value={formData.phone}
                 onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, phone: e.target.value }))
+                  setFormData((prev) => ({
+                    ...prev,
+                    phone: e.target.value,
+                  }))
                 }
                 placeholder="081234567890"
                 className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
@@ -250,12 +336,16 @@ export default function AdminProfilePage() {
               >
                 Jabatan
               </label>
+
               <input
                 id="profile-jabatan"
                 type="text"
                 value={formData.jabatan}
                 onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, jabatan: e.target.value }))
+                  setFormData((prev) => ({
+                    ...prev,
+                    jabatan: e.target.value,
+                  }))
                 }
                 placeholder="Admin UKS"
                 className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"

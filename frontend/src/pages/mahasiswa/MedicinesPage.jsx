@@ -45,17 +45,50 @@ function getLocalMedicineImage(name = '') {
   return null;
 }
 
+function toLocalDateInput(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function extractErrorMessage(err, fallbackText) {
+  const raw =
+    err?.response?.data?.error?.message ??
+    err?.response?.data?.message ??
+    err?.response?.data?.error ??
+    err?.message ??
+    fallbackText;
+
+  if (typeof raw === 'string') return raw;
+  if (raw && typeof raw === 'object') {
+    if (typeof raw.message === 'string' && raw.message.trim()) {
+      return raw.message;
+    }
+    try {
+      return JSON.stringify(raw);
+    } catch {
+      return fallbackText;
+    }
+  }
+  return fallbackText;
+}
+
 export default function MedicinesPage() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [filterType, setFilterType] = useState('all'); 
+  const [filterType, setFilterType] = useState('all');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
 
   // State modal pengajuan pinjam / ambil
   const [selectedItem, setSelectedItem] = useState(null);
   const [quantity, setQuantity] = useState(1);
   const [notes, setNotes] = useState('');
+  const [pickupDate, setPickupDate] = useState(toLocalDateInput(0));
+  const [dueDate, setDueDate] = useState(toLocalDateInput(3));
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState({ type: '', message: '' });
 
@@ -65,12 +98,12 @@ export default function MedicinesPage() {
     setLoading(true);
     try {
       const res = await obatService.getAll();
-      const list = res.medicines || res.data || res;
+      const list = res?.medicines || res?.data || res;
       setItems(Array.isArray(list) ? list : []);
     } catch (err) {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.message || 'Gagal memuat daftar obat & alat.',
+        message: extractErrorMessage(err, 'Gagal memuat daftar obat & alat.'),
       });
     } finally {
       setLoading(false);
@@ -98,22 +131,76 @@ export default function MedicinesPage() {
   });
 
   const handleOpenModal = (item) => {
+    const todayStr = toLocalDateInput(0);
+    const defaultDueStr = toLocalDateInput(3);
     setSelectedItem(item);
     setQuantity(1);
     setNotes('');
+    setPickupDate(todayStr);
+    setDueDate(defaultDueStr);
     setFeedback({ type: '', message: '' });
   };
 
   const handleSubmitRequest = async (e) => {
     e.preventDefault();
     if (!selectedItem) return;
+
+    const maxStock = Number(selectedItem.stock ?? selectedItem.quantity ?? 0);
+    const parsedQty = Number(quantity);
+    const trimmedNotes = notes.trim();
+    const itemId = selectedItem.id ?? selectedItem._id;
+    const rawType = (selectedItem.type || 'sekali_pakai').toLowerCase();
+    const apiType = rawType === 'pinjam' ? 'pinjam' : 'ambil';
+    const todayStr = toLocalDateInput(0);
+
+    if (!itemId) {
+      setFeedback({ type: 'error', message: 'ID item tidak ditemukan.' });
+      return;
+    }
+
+    if (!Number.isInteger(parsedQty) || parsedQty < 1 || parsedQty > maxStock) {
+      setFeedback({
+        type: 'error',
+        message: `Jumlah pengajuan harus antara 1 sampai ${maxStock}.`,
+      });
+      return;
+    }
+
+    if (!trimmedNotes) {
+      setFeedback({
+        type: 'error',
+        message: 'Keperluan / keluhan wajib diisi.',
+      });
+      return;
+    }
+
+    if (!pickupDate || pickupDate < todayStr) {
+      setFeedback({
+        type: 'error',
+        message: 'Tanggal pengambilan tidak valid atau sudah lewat.',
+      });
+      return;
+    }
+
+    if (apiType === 'pinjam' && (!dueDate || dueDate < pickupDate)) {
+      setFeedback({
+        type: 'error',
+        message: 'Tanggal pengembalian harus sama atau setelah tanggal pengambilan.',
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
       await transaksiService.create({
-        medicine_id: selectedItem.id || selectedItem._id,
-        quantity: Number(quantity),
-        type: selectedItem.type || 'sekali_pakai',
-        notes,
+        medicine_id: itemId,
+        type: apiType,
+        qty: parsedQty,
+        quantity: parsedQty,
+        reason: trimmedNotes,
+        notes: trimmedNotes,
+        pickup_date: pickupDate,
+        due_date: apiType === 'pinjam' ? dueDate : null,
       });
       setFeedback({
         type: 'success',
@@ -124,12 +211,16 @@ export default function MedicinesPage() {
     } catch (err) {
       setFeedback({
         type: 'error',
-        message: err.response?.data?.message || 'Gagal mengajukan permintaan.',
+        message: extractErrorMessage(err, 'Gagal mengajukan permintaan.'),
       });
     } finally {
       setSubmitting(false);
     }
   };
+
+  const modalKind = selectedItem
+    ? (selectedItem.type || 'sekali_pakai').toLowerCase()
+    : 'sekali_pakai';
 
   return (
     <div className="max-w-[1320px] mx-auto px-5 sm:px-10 pt-8 pb-16">
@@ -249,7 +340,7 @@ export default function MedicinesPage() {
               : 'bg-red-50 text-red-600 border-red-200'
           }`}
         >
-          {feedback.message}
+          {String(feedback.message)}
         </div>
       )}
 
@@ -274,7 +365,6 @@ export default function MedicinesPage() {
 
             return (
               <div key={item.id || item._id} className="flex flex-col">
-                {/* Kotak Gambar + Pil Status Tersedia/Habis di Bawah Gambar */}
                 <div className="relative">
                   <div className="w-full aspect-square rounded-2xl bg-white border border-gray-200 overflow-hidden flex items-center justify-center">
                     {imageSrc ? (
@@ -288,7 +378,6 @@ export default function MedicinesPage() {
                     )}
                   </div>
 
-                  {/* Badge Tersedia / Habis menempel di bawah kotak gambar */}
                   <span
                     className={`absolute -bottom-2.5 left-4 px-4 py-0.5 rounded-full text-[11px] font-bold text-white shadow-xs ${
                       isAvailable ? 'bg-[#16A34A]' : 'bg-[#DC2626]'
@@ -298,7 +387,6 @@ export default function MedicinesPage() {
                   </span>
                 </div>
 
-                {/* Detail Produk */}
                 <div className="mt-4 px-1 flex-1 flex flex-col justify-between">
                   <div>
                     <h2 className="text-sm sm:text-[15px] font-bold text-gray-950 leading-snug line-clamp-1">
@@ -312,7 +400,6 @@ export default function MedicinesPage() {
                     </p>
                   </div>
 
-                  {/* Tombol Pinjam / Ambil di Pojok Kanan Bawah */}
                   <div className="mt-2 flex justify-end">
                     <button
                       type="button"
@@ -340,10 +427,10 @@ export default function MedicinesPage() {
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-lg font-bold text-gray-900">
-                {selectedItem.type === 'pinjam' ? 'Pinjam' : 'Ambil'} {selectedItem.name}
+                {modalKind === 'pinjam' ? 'Pinjam' : 'Ambil'} {selectedItem.name}
               </h3>
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-[#1D63DC]">
-                Stok: {selectedItem.stock ?? 1}
+                Stok: {selectedItem.stock ?? selectedItem.quantity ?? 1}
               </span>
             </div>
 
@@ -361,13 +448,44 @@ export default function MedicinesPage() {
                 <input
                   type="number"
                   min={1}
-                  max={selectedItem.stock ?? 1}
+                  max={selectedItem.stock ?? selectedItem.quantity ?? 1}
                   required
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
                   className="w-full px-3.5 py-2 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1D63DC]"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Tanggal Pengambilan
+                </label>
+                <input
+                  type="date"
+                  min={toLocalDateInput(0)}
+                  required
+                  value={pickupDate}
+                  onChange={(e) => setPickupDate(e.target.value)}
+                  className="w-full px-3.5 py-2 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1D63DC]"
+                />
+              </div>
+
+              {modalKind === 'pinjam' && (
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 mb-1">
+                    Tanggal Pengembalian
+                  </label>
+                  <input
+                    type="date"
+                    min={pickupDate || toLocalDateInput(0)}
+                    max={toLocalDateInput(7)}
+                    required
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="w-full px-3.5 py-2 text-sm border border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1D63DC]"
+                  />
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">

@@ -2,6 +2,15 @@ const router = require('express').Router();
 const db = require('../../db');
 const { requireLogin, requireRole } = require('../../middleware/auth');
 const { today, isDate, wrap, fail } = require('../../lib/util');
+const uploadLib = require('../../lib/upload');
+
+// Menangani multipart/form-data (upload foto dari frontend) secara aman
+const handleUpload =
+  typeof uploadLib.uploadImage === 'function'
+    ? uploadLib.uploadImage
+    : uploadLib.uploadImage && typeof uploadLib.uploadImage.single === 'function'
+      ? uploadLib.uploadImage.single('image')
+      : (req, res, next) => next();
 
 // GET /api/v1/donations (Mahasiswa: milik sendiri | Admin: semua)
 router.get('/donations', requireLogin, wrap(async (req, res) => {
@@ -39,20 +48,23 @@ router.get('/donations', requireLogin, wrap(async (req, res) => {
 }));
 
 // POST /api/v1/donations (Mahasiswa ajukan donasi obat)
-router.post('/donations', requireRole('mahasiswa'), wrap(async (req, res) => {
-  const f = {
-    medicine_name: (req.body.medicine_name || '').trim(),
-    qty: parseInt(req.body.qty, 10),
-    expiry_date: req.body.expiry_date,
-    condition_type: req.body.condition_type === 'sisa' ? 'sisa' : 'baru',
-    condition_desc: (req.body.condition_desc || '').trim(),
-  };
+router.post('/donations', requireRole('mahasiswa'), handleUpload, wrap(async (req, res) => {
+  const medicine_name = (req.body.medicine_name || req.body.nama_obat || '').trim();
+  const qty = parseInt(req.body.qty ?? req.body.quantity ?? req.body.jumlah, 10);
+  const expiry_date = (req.body.expiry_date || req.body.expired_date || req.body.tanggal_kadaluwarsa || '').trim();
+  const condition_type = req.body.condition_type === 'sisa' ? 'sisa' : 'baru';
+
+  const rawDesc = (req.body.condition_desc || req.body.notes || req.body.keterangan || '').trim();
+  const fotoPath = req.file ? `/uploads/${req.file.filename}` : '';
+  const condition_desc = [rawDesc || 'Kondisi baik / layak pakai', fotoPath ? `(Foto: ${fotoPath})` : '']
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, 255);
 
   const errors = [];
-  if (!f.medicine_name) errors.push('Nama obat wajib diisi.');
-  if (!(f.qty >= 1)) errors.push('Jumlah minimal 1.');
-  if (!isDate(f.expiry_date) || f.expiry_date <= today()) errors.push('Tanggal kadaluwarsa harus di masa depan.');
-  if (!f.condition_desc) errors.push('Jelaskan kondisi obat.');
+  if (!medicine_name) errors.push('Nama obat wajib diisi.');
+  if (!(qty >= 1)) errors.push('Jumlah minimal 1.');
+  if (!isDate(expiry_date) || expiry_date <= today()) errors.push('Tanggal kadaluwarsa harus di masa depan.');
 
   if (errors.length) {
     return res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: errors[0], details: errors } });
@@ -61,13 +73,14 @@ router.post('/donations', requireRole('mahasiswa'), wrap(async (req, res) => {
   const [ins] = await db.query(
     `INSERT INTO db_mtc_donation (user_id, medicine_name, qty, expiry_date, condition_type, condition_desc)
      VALUES (?, ?, ?, ?, ?, ?)`,
-    [req.user.id, f.medicine_name, f.qty, f.expiry_date, f.condition_type, f.condition_desc]
+    [req.user.id, medicine_name, qty, expiry_date, condition_type, condition_desc]
   );
 
   res.status(201).json({
     data: {
       id: ins.insertId,
       status: 'menunggu',
+      foto_url: fotoPath || null,
       message: 'Donasi terkirim dengan status Menunggu Verifikasi. Terima kasih!',
     },
   });

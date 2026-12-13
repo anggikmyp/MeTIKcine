@@ -1,169 +1,180 @@
-import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import api from '../../services/api';
 
-import betadineImg from '../../assets/betadine.jpg';
-import minyakKayuPutihImg from '../../assets/minyakkayuputih.png';
-import panadolImg from '../../assets/panadol.png';
-import pembalutImg from '../../assets/pembalut.jpg';
-import plasterImg from '../../assets/plaster.png';
-import promagImg from '../../assets/promag.jpg';
-import termometerImg from '../../assets/termometer.png';
+import { useEffect, useState } from 'react';
+import api, { API_ORIGIN } from '../../services/api';
 
-function getLocalMedicineImage(name = '') {
-  const normalized = name.toLowerCase().replace(/[^a-z0-9]/g, '');
-  if (normalized.includes('betadine')) return betadineImg;
-  if (normalized.includes('minyakkayuputih') || normalized.includes('kayuputih')) {
-    return minyakKayuPutihImg;
+// Mengambil semua gambar dari folder src/assets secara otomatis.
+const localImages = import.meta.glob(
+  '../../assets/*.{png,jpg,jpeg,webp}',
+  {
+    eager: true,
+    query: '?url',
+    import: 'default',
   }
-  if (normalized.includes('panadol')) return panadolImg;
-  if (normalized.includes('pembalut')) return pembalutImg;
-  if (normalized.includes('plaster') || normalized.includes('plester')) {
-    return plasterImg;
-  }
-  if (normalized.includes('promag') || normalized.includes('promaag')) {
-    return promagImg;
-  }
-  if (normalized.includes('termometer') || normalized.includes('thermometer')) {
-    return termometerImg;
-  }
-  return null;
+);
+
+// Normalisasi nama agar mudah dicocokkan.
+function normalizeName(value = '') {
+  return String(value)
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 }
 
-const FALLBACK_MEDICINES = [
-  {
-    id: 1,
-    name: 'Minyak Kayu Putih',
-    stock: 3,
-    unit: '5 dus',
-    condition: 'Baik',
-    description: 'Minyak kayu putih untuk meredakan masuk angin dan pusing.',
-    image: minyakKayuPutihImg,
-  },
-  {
-    id: 2,
-    name: 'Bodrek',
-    stock: 0,
-    unit: 'strip',
-    condition: 'Baik',
-    description: 'Obat pereda sakit kepala dan demam.',
-    image: null,
-  },
-  {
-    id: 3,
-    name: 'Oskadon',
-    stock: 7,
-    unit: 'strip',
-    condition: 'Baik',
-    description: 'Obat sakit kepala dan nyeri otot.',
-    image: null,
-  },
-  {
-    id: 4,
-    name: 'Promag',
-    stock: 7,
-    unit: 'strip',
-    condition: 'Baik',
-    description: 'Obat pereda gejala sakit maag dan asam lambung.',
-    image: promagImg,
-  },
-  {
-    id: 5,
-    name: 'Betadine',
-    stock: 5,
-    unit: 'botol',
-    condition: 'Baik',
-    description: 'Antiseptik luka luar.',
-    image: betadineImg,
-  },
-  {
-    id: 6,
-    name: 'Panadol',
-    stock: 20,
-    unit: 'strip',
-    condition: 'Baik',
-    description: 'Pereda demam dan sakit kepala.',
-    image: panadolImg,
-  },
-  {
-    id: 7,
-    name: 'Pembalut',
-    stock: 25,
-    unit: 'pack',
-    condition: 'Baik',
-    description: 'Kebutuhan kesehatan darurat.',
-    image: pembalutImg,
-  },
-  {
-    id: 8,
-    name: 'Plaster Luka',
-    stock: 30,
-    unit: 'box',
-    condition: 'Baik',
-    description: 'Plester penutup luka ringan.',
-    image: plasterImg,
-  },
-  {
-    id: 9,
-    name: 'Termometer',
-    stock: 2,
-    unit: 'unit',
-    condition: 'Baik',
-    description: 'Alat ukur suhu tubuh.',
-    image: termometerImg,
-  },
-];
+// Mengambil foto bawaan berdasarkan nama obat.
+function getLocalMedicineImage(name = '') {
+  const medicineName = normalizeName(name);
+
+  if (!medicineName) return null;
+
+  const aliases = {
+    minyak_kayu_putih: ['minyakkayuputih', 'kayuputih'],
+    betadine: ['betadine'],
+    panadol: ['panadol'],
+    pembalut: ['pembalut'],
+    plaster: ['plaster', 'plester'],
+    promag: ['promag', 'promaag'],
+    termometer: ['termometer', 'thermometer'],
+  };
+
+  let keywords = [];
+
+  for (const values of Object.values(aliases)) {
+    if (
+      values.some(
+        (value) =>
+          medicineName.includes(value) ||
+          value.includes(medicineName)
+      )
+    ) {
+      keywords = values;
+      break;
+    }
+  }
+
+  if (keywords.length === 0) {
+    keywords = [medicineName];
+  }
+
+  const found = Object.entries(localImages).find(([path]) => {
+    const filename = path
+      .split('/')
+      .pop()
+      .replace(/\.(png|jpg|jpeg|webp)$/i, '');
+
+    const normalizedFilename = normalizeName(filename);
+
+    return keywords.some(
+      (keyword) =>
+        normalizedFilename === keyword ||
+        normalizedFilename.includes(keyword)
+    );
+  });
+
+  return found ? found[1] : null;
+}
+
+// Mengubah URL gambar menjadi URL lengkap.
+function getImageUrl(url) {
+  if (!url || typeof url !== 'string') return null;
+
+  const value = url.trim();
+
+  if (!value) return null;
+
+  if (
+    value.startsWith('http://') ||
+    value.startsWith('https://') ||
+    value.startsWith('blob:')
+  ) {
+    return value;
+  }
+
+  const origin = API_ORIGIN.replace(/\/+$/, '');
+  const path = value.startsWith('/') ? value : `/${value}`;
+
+  return `${origin}${path}`;
+}
+
+// Mengutamakan foto upload, kemudian foto bawaan.
+function getMedicineImage(item) {
+  return (
+    getImageUrl(item.image_url) ||
+    getLocalMedicineImage(item.name)
+  );
+}
+
+// Membaca pesan error dari backend.
+function getErrorMessage(err, fallback) {
+  return (
+    err.response?.data?.error?.message ||
+    err.response?.data?.message ||
+    err.response?.data?.error ||
+    err.message ||
+    fallback
+  );
+}
+
+const initialForm = {
+  name: '',
+  category: 'Umum',
+  type: 'sekali_pakai',
+  stock: 0,
+  description: '',
+  usage_info: '',
+};
 
 export default function AdminMedicinesPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const fileInputRef = useRef(null);
+  const [medicines, setMedicines] = useState([]);
+  const [search, setSearch] = useState('');
 
-  const isAddMode = searchParams.get('action') === 'add';
+  const [form, setForm] = useState(initialForm);
 
-  const [medicines, setMedicines] = useState(FALLBACK_MEDICINES);
-  const [searchQuery, setSearchQuery] = useState('');
+  const [photo, setPhoto] = useState(null);
+  const [preview, setPreview] = useState(null);
 
-  const [editingMedicine, setEditingMedicine] = useState(null);
-  const [editForm, setEditForm] = useState({
-    name: '',
-    stock: '',
-    description: '',
-  });
+  const [editingId, setEditingId] = useState(null);
 
-  const [addForm, setAddForm] = useState({
-    name: '',
-    stock: '',
-    unit: '',
-  });
-  const [photoFile, setPhotoFile] = useState(null);
-  const [photoPreview, setPhotoPreview] = useState(null);
-
+  const [showForm, setShowForm] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [feedback, setFeedback] = useState({ type: '', text: '' });
+  const [fetching, setFetching] = useState(true);
 
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+
+  // Membersihkan URL blob ketika preview berubah atau komponen dilepas.
+  useEffect(() => {
+    if (!preview || !preview.startsWith('blob:')) {
+      return undefined;
+    }
+
+    return () => {
+      URL.revokeObjectURL(preview);
+    };
+  }, [preview]);
+
+  // Mengambil data obat.
   const fetchMedicines = async () => {
+    setFetching(true);
+
     try {
-      const res = await api.get('/medicines');
-      const list = res.data?.data || res.data;
-      if (Array.isArray(list) && list.length > 0) {
-        setMedicines(
-          list.map((item) => ({
-            id: item.id,
-            name: item.name,
-            stock: item.stock ?? 0,
-            unit: item.unit || 'pcs',
-            condition: item.condition || 'Baik',
-            description: item.description || '',
-            image:
-              item.image_url ||
-              item.image ||
-              getLocalMedicineImage(item.name) ||
-              null,
-          }))
-        );
-      }
-    } catch {
-      //
+      const response = await api.get('/admin/medicines');
+
+      const rows = response.data?.data;
+
+      setMedicines(Array.isArray(rows) ? rows : []);
+      setError('');
+
+      return true;
+    } catch (err) {
+      setError(
+        getErrorMessage(
+          err,
+          'Gagal mengambil data obat dari server.'
+        )
+      );
+
+      return false;
+    } finally {
+      setFetching(false);
     }
   };
 
@@ -171,507 +182,581 @@ export default function AdminMedicinesPage() {
     fetchMedicines();
   }, []);
 
-  useEffect(() => {
-    if (isAddMode) {
-      setEditingMedicine(null);
-      setFeedback({ type: '', text: '' });
-    }
-  }, [isAddMode]);
-
-  const openAddView = () => {
-    setEditingMedicine(null);
-    setFeedback({ type: '', text: '' });
-    setSearchParams({ action: 'add' });
+  // Reset form.
+  const resetForm = () => {
+    setForm(initialForm);
+    setPhoto(null);
+    setPreview(null);
+    setEditingId(null);
+    setShowForm(false);
+    setError('');
   };
 
+  // Membuka form tambah.
+  const openAddForm = () => {
+    resetForm();
+    setSuccess('');
+    setShowForm(true);
+  };
+
+  // Membuka form edit.
+  const openEditForm = (item) => {
+    setEditingId(item.id);
+
+    setForm({
+      name: item.name || '',
+      category: item.category || 'Umum',
+      type: item.type || 'sekali_pakai',
+      stock: item.stock ?? 0,
+      description: item.description || '',
+      usage_info: item.usage_info || '',
+    });
+
+    setPhoto(null);
+    setPreview(getMedicineImage(item));
+
+    setError('');
+    setSuccess('');
+    setShowForm(true);
+  };
+
+  // Mengubah field form.
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+
+    setForm((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+  };
+
+  // Memilih foto.
   const handlePhotoChange = (e) => {
     const file = e.target.files?.[0];
+
     if (!file) return;
-    setPhotoFile(file);
-    setPhotoPreview(URL.createObjectURL(file));
+
+    const allowedTypes = [
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+    ];
+
+    if (!allowedTypes.includes(file.type)) {
+      setError('Foto harus JPG, PNG, atau WEBP.');
+      e.target.value = '';
+      return;
+    }
+
+    if (file.size > 2 * 1024 * 1024) {
+      setError('Ukuran foto maksimal 2 MB.');
+      e.target.value = '';
+      return;
+    }
+
+    setPhoto(file);
+    setPreview(URL.createObjectURL(file));
+
+    setError('');
+    setSuccess('');
   };
 
-  const resetAddForm = () => {
-    setAddForm({ name: '', stock: '', unit: '' });
-    setPhotoFile(null);
-    setPhotoPreview(null);
-    setFeedback({ type: '', text: '' });
-    if (fileInputRef.current) fileInputRef.current.value = '';
+  // Validasi form.
+  const validateForm = () => {
+    if (!form.name.trim()) {
+      return 'Nama obat wajib diisi.';
+    }
+
+    if (form.name.trim().length > 100) {
+      return 'Nama obat maksimal 100 karakter.';
+    }
+
+    if (!form.category.trim()) {
+      return 'Kategori wajib diisi.';
+    }
+
+    if (form.category.trim().length > 50) {
+      return 'Kategori maksimal 50 karakter.';
+    }
+
+    if (!['sekali_pakai', 'pinjam'].includes(form.type)) {
+      return 'Jenis obat tidak valid.';
+    }
+
+    const stock = Number(form.stock);
+
+    if (!Number.isInteger(stock) || stock < 0) {
+      return 'Stok harus berupa bilangan bulat minimal 0.';
+    }
+
+    return '';
   };
 
-  const handleAddSubmit = async (e) => {
+  // Menyimpan obat.
+  const handleSubmit = async (e) => {
     e.preventDefault();
+
+    const validationError = validateForm();
+
+    if (validationError) {
+      setError(validationError);
+      return;
+    }
+
     setLoading(true);
-    setFeedback({ type: '', text: '' });
+    setError('');
+    setSuccess('');
 
     try {
       const payload = new FormData();
-      payload.append('name', addForm.name);
-      payload.append('stock', addForm.stock);
-      payload.append('unit', addForm.unit);
-      if (photoFile) payload.append('image', photoFile);
 
-      await api.post('/medicines', payload, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      payload.append('name', form.name.trim());
+      payload.append('category', form.category.trim());
+      payload.append('type', form.type);
+      payload.append('stock', String(Number(form.stock)));
+      payload.append('description', form.description.trim());
+      payload.append('usage_info', form.usage_info.trim());
+
+      if (photo) {
+        payload.append('image', photo);
+      }
+
+      if (editingId !== null) {
+        await api.put(
+          `/admin/medicines/${editingId}`,
+          payload
+        );
+
+        setSuccess('Data obat berhasil diperbarui.');
+      } else {
+        await api.post('/admin/medicines', payload);
+
+        setSuccess('Obat berhasil ditambahkan.');
+      }
+
+      setForm(initialForm);
+      setPhoto(null);
+      setPreview(null);
+      setEditingId(null);
+      setShowForm(false);
+
       await fetchMedicines();
-    } catch {
-      setMedicines((prev) => [
-        {
-          id: Date.now(),
-          name: addForm.name || 'Minyak Kayu Putih',
-          stock: Number(addForm.stock) || 5,
-          unit: addForm.unit || 'dus',
-          condition: 'Baik',
-          description: '',
-          image: photoPreview || getLocalMedicineImage(addForm.name),
-        },
-        ...prev,
-      ]);
-    } finally {
-      setLoading(false);
-      resetAddForm();
-      setSearchParams({});
-    }
-  };
-
-  const openEditView = (medicine) => {
-    setEditingMedicine(medicine);
-    setEditForm({
-      name: medicine.name || '',
-      stock: medicine.stock ?? '',
-      description: medicine.description || '',
-    });
-    setFeedback({ type: '', text: '' });
-  };
-
-  const closeEditView = () => {
-    setEditingMedicine(null);
-    setFeedback({ type: '', text: '' });
-  };
-
-  const handleEditSubmit = async (e) => {
-    e.preventDefault();
-    if (!editingMedicine) return;
-    setLoading(true);
-    setFeedback({ type: '', text: '' });
-
-    const parsedStock =
-      typeof editForm.stock === 'number'
-        ? editForm.stock
-        : parseInt(String(editForm.stock), 10) || 0;
-
-    try {
-      await api.put(`/medicines/${editingMedicine.id}`, {
-        name: editForm.name,
-        stock: parsedStock,
-        description: editForm.description,
-      });
-      await fetchMedicines();
-    } catch {
-      setMedicines((prev) =>
-        prev.map((item) =>
-          item.id === editingMedicine.id
-            ? {
-                ...item,
-                name: editForm.name,
-                stock: parsedStock,
-                description: editForm.description,
-              }
-            : item
+    } catch (err) {
+      setError(
+        getErrorMessage(
+          err,
+          'Gagal menyimpan data obat.'
         )
       );
     } finally {
       setLoading(false);
-      closeEditView();
     }
   };
 
-  if (isAddMode) {
-    return (
-      <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
-        <h1 className="text-[32px] sm:text-[36px] font-bold text-black mb-8">
-          Tambah Obat
-        </h1>
-
-        <div className="w-full rounded-2xl bg-white p-8 sm:p-11 border border-blue-100/80 shadow-[0_6px_28px_rgba(37,99,235,0.14)]">
-          <form onSubmit={handleAddSubmit} className="space-y-7">
-            <div>
-              <label
-                htmlFor="add-name"
-                className="block text-[16px] font-bold text-black mb-2.5"
-              >
-                Nama Obat
-              </label>
-              <input
-                id="add-name"
-                type="text"
-                required
-                value={addForm.name}
-                onChange={(e) =>
-                  setAddForm((prev) => ({ ...prev, name: e.target.value }))
-                }
-                placeholder="Minyak Kayu Putih"
-                className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-start gap-8 sm:gap-12">
-              <div className="w-[140px]">
-                <label
-                  htmlFor="add-stock"
-                  className="block text-[16px] font-bold text-black mb-2.5"
-                >
-                  Stok
-                </label>
-                <input
-                  id="add-stock"
-                  type="number"
-                  min="0"
-                  required
-                  value={addForm.stock}
-                  onChange={(e) =>
-                    setAddForm((prev) => ({ ...prev, stock: e.target.value }))
-                  }
-                  placeholder="5"
-                  className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
-                />
-              </div>
-
-              <div className="w-[240px] sm:w-[270px]">
-                <label
-                  htmlFor="add-unit"
-                  className="block text-[16px] font-bold text-black mb-2.5"
-                >
-                  Satuan
-                </label>
-                <input
-                  id="add-unit"
-                  type="text"
-                  required
-                  value={addForm.unit}
-                  onChange={(e) =>
-                    setAddForm((prev) => ({ ...prev, unit: e.target.value }))
-                  }
-                  placeholder="1 ( satu )"
-                  className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
-                />
-              </div>
-            </div>
-
-            <div className="pt-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoChange}
-                className="hidden"
-              />
-
-              <div className="inline-flex items-center gap-7">
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="group relative h-[185px] w-[195px] rounded-2xl border-2 border-[#60A5FA] bg-white hover:bg-blue-50/40 flex items-center justify-center overflow-hidden transition cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#2563EB]/30"
-                >
-                  {photoPreview ? (
-                    <img
-                      src={photoPreview}
-                      alt="Preview Obat"
-                      className="h-full w-full object-contain p-3 mix-blend-multiply"
-                    />
-                  ) : (
-                    <svg
-                      viewBox="0 0 64 64"
-                      className="h-20 w-20 text-[#3B82F6] group-hover:scale-105 transition-transform"
-                      fill="none"
-                    >
-                      <path
-                        d="M32 40V14M32 14L21 25M32 14L43 25"
-                        stroke="currentColor"
-                        strokeWidth="6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                      <path
-                        d="M12 38V48C12 50.2091 13.7909 52 16 52H48C50.2091 52 52 50.2091 52 48V38"
-                        stroke="currentColor"
-                        strokeWidth="6"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  )}
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="text-left focus:outline-none cursor-pointer group"
-                >
-                  <span className="block text-[22px] font-bold text-black leading-snug group-hover:text-[#2563EB] transition">
-                    Upload
-                    <br />
-                    Foto
-                  </span>
-                  {photoFile && (
-                    <span className="mt-1.5 block text-[12px] font-medium text-gray-500 max-w-[180px] truncate">
-                      {photoFile.name}
-                    </span>
-                  )}
-                </button>
-              </div>
-            </div>
-
-            <div className="pt-4 flex items-center justify-end gap-4">
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-[124px] h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-[14px] font-bold shadow-sm transition disabled:opacity-60 cursor-pointer"
-              >
-                {loading ? 'Menyimpan...' : 'Simpan'}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  resetAddForm();
-                  setSearchParams({});
-                }}
-                className="w-[124px] h-[44px] rounded-xl bg-white hover:bg-blue-50 text-[#2563EB] text-[14px] font-bold border border-[#60A5FA] transition cursor-pointer"
-              >
-                Batal
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
+  // Menghapus obat.
+  const handleDelete = async (item) => {
+    const yakin = window.confirm(
+      `Apakah kamu yakin ingin menghapus obat ${item.name}?`
     );
-  }
 
-  if (editingMedicine) {
-    return (
-      <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
-        <div className="flex items-center gap-3 mb-8">
-          <button
-            type="button"
-            onClick={closeEditView}
-            aria-label="Kembali ke Daftar Obat"
-            className="inline-flex items-center gap-1.5 text-black hover:text-[#2563EB] transition cursor-pointer focus:outline-none"
-          >
-            <span className="h-5 w-[3px] bg-current rounded-full" />
-            <svg
-              className="h-5 w-5"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-            >
-              <path d="M16 5l-9 7 9 7V5z" />
-            </svg>
-          </button>
-          <h1 className="text-[32px] sm:text-[36px] font-bold text-black">
-            Edit Obat
-          </h1>
-        </div>
+    if (!yakin) return;
 
-        <div className="w-full rounded-2xl bg-white p-8 sm:p-11 border border-blue-100/80 shadow-[0_6px_28px_rgba(37,99,235,0.14)]">
-          {feedback.text && (
-            <div className="mb-6 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600">
-              {feedback.text}
-            </div>
-          )}
+    setError('');
+    setSuccess('');
 
-          <form onSubmit={handleEditSubmit} className="space-y-8">
-            <div>
-              <label
-                htmlFor="edit-name"
-                className="block text-[16px] font-bold text-black mb-2.5"
-              >
-                Nama Obat
-              </label>
-              <input
-                id="edit-name"
-                type="text"
-                required
-                value={editForm.name}
-                onChange={(e) =>
-                  setEditForm((prev) => ({ ...prev, name: e.target.value }))
-                }
-                placeholder="Minyak Kayu Putih"
-                className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
-              />
-            </div>
+    try {
+      await api.delete(`/admin/medicines/${item.id}`);
 
-            <div className="flex flex-col md:flex-row items-start gap-8 md:gap-12">
-              <div className="w-full md:w-[130px] shrink-0">
-                <label
-                  htmlFor="edit-stock"
-                  className="block text-[16px] font-bold text-black mb-2.5"
-                >
-                  Stok
-                </label>
-                <input
-                  id="edit-stock"
-                  type="number"
-                  min="0"
-                  required
-                  value={editForm.stock}
-                  onChange={(e) =>
-                    setEditForm((prev) => ({ ...prev, stock: e.target.value }))
-                  }
-                  placeholder="5"
-                  className="w-full h-[46px] rounded-xl bg-[#E5E7EB] px-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition"
-                />
-              </div>
+      setSuccess('Obat berhasil dihapus.');
 
-              <div className="w-full md:max-w-[520px]">
-                <label
-                  htmlFor="edit-description"
-                  className="block text-[16px] font-bold text-black mb-2.5"
-                >
-                  Deskripsi
-                </label>
-                <textarea
-                  id="edit-description"
-                  rows={6}
-                  value={editForm.description}
-                  onChange={(e) =>
-                    setEditForm((prev) => ({
-                      ...prev,
-                      description: e.target.value,
-                    }))
-                  }
-                  placeholder="Masukkan deskripsi dan kegunaan obat..."
-                  className="w-full rounded-xl bg-[#E5E7EB] p-4 text-[14px] font-medium text-gray-800 placeholder-gray-500 border border-transparent focus:bg-white focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 transition resize-none"
-                />
-              </div>
-            </div>
+      await fetchMedicines();
+    } catch (err) {
+      setError(
+        getErrorMessage(
+          err,
+          'Gagal menghapus data obat.'
+        )
+      );
+    }
+  };
 
-            <div className="pt-4 flex items-center justify-end gap-4">
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-[124px] h-[44px] rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-[14px] font-bold shadow-sm transition disabled:opacity-60 cursor-pointer"
-              >
-                {loading ? 'Menyimpan...' : 'Simpan'}
-              </button>
-
-              <button
-                type="button"
-                onClick={closeEditView}
-                className="w-[124px] h-[44px] rounded-xl bg-white hover:bg-blue-50 text-[#2563EB] text-[14px] font-bold border border-[#60A5FA] transition cursor-pointer"
-              >
-                Batal
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
+  // Filter pencarian.
   const filteredMedicines = medicines.filter((item) =>
-    item.name.toLowerCase().includes(searchQuery.toLowerCase())
+    (item.name || '')
+      .toLowerCase()
+      .includes(search.toLowerCase().trim())
   );
 
+  // Menangani gambar yang gagal dimuat.
+  const handleImageError = (e, item) => {
+    const imageElement = e.currentTarget;
+    const fallback = getLocalMedicineImage(item.name);
+
+    if (
+      fallback &&
+      imageElement.dataset.fallbackUsed !== 'true'
+    ) {
+      imageElement.dataset.fallbackUsed = 'true';
+      imageElement.src = fallback;
+      return;
+    }
+
+    imageElement.style.display = 'none';
+  };
+
   return (
-    <div style={{ fontFamily: "'Inter', sans-serif" }} className="w-full">
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
+    <div
+      className="w-full"
+      style={{ fontFamily: "'Inter', sans-serif" }}
+    >
+      {/* HEADER */}
+      <div className="flex flex-wrap justify-between items-center gap-4 mb-7">
         <h1 className="text-[32px] sm:text-[36px] font-bold text-black">
           Daftar Obat
         </h1>
 
-        <button
-          type="button"
-          onClick={openAddView}
-          className="h-[42px] px-5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.99] text-white text-[14px] font-bold shadow-sm transition cursor-pointer"
-        >
-          + Tambah Obat
-        </button>
-      </div>
-
-      <div className="relative w-full mb-8">
-        <span className="pointer-events-none absolute left-5 top-1/2 -translate-y-1/2 text-[#2563EB]">
-          <svg
-            className="h-5 w-5"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2}
+        {!showForm && (
+          <button
+            type="button"
+            onClick={openAddForm}
+            className="h-[44px] px-6 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold shadow-sm transition"
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z"
-            />
-          </svg>
-        </span>
-        <input
-          type="text"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Cari Obat"
-          className="w-full h-[50px] rounded-xl bg-white pl-14 pr-5 text-[15px] font-medium text-gray-800 placeholder-[#3B82F6] border border-[#3B82F6] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/25 transition"
-        />
+            + Tambah Obat
+          </button>
+        )}
       </div>
 
-      {filteredMedicines.length === 0 ? (
-        <div className="py-16 text-center text-gray-500 font-medium">
-          Obat dengan nama "{searchQuery}" tidak ditemukan.
+      {/* PESAN ERROR */}
+      {error && (
+        <div
+          role="alert"
+          className="mb-5 rounded-xl bg-red-50 border border-red-200 p-4 text-red-600"
+        >
+          {error}
+        </div>
+      )}
+
+      {/* PESAN SUKSES */}
+      {success && (
+        <div
+          role="status"
+          className="mb-5 rounded-xl bg-green-50 border border-green-200 p-4 text-green-700"
+        >
+          {success}
+        </div>
+      )}
+
+      {/* FORM TAMBAH DAN EDIT */}
+      {showForm ? (
+        <div className="rounded-2xl bg-white p-6 sm:p-10 shadow-sm border border-blue-100">
+          <h2 className="text-2xl font-bold mb-7">
+            {editingId !== null
+              ? 'Edit Data Obat'
+              : 'Tambah Obat Baru'}
+          </h2>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {/* NAMA OBAT */}
+            <div>
+              <label
+                htmlFor="medicine-name"
+                className="block font-bold mb-2"
+              >
+                Nama Obat
+              </label>
+
+              <input
+                id="medicine-name"
+                name="name"
+                required
+                maxLength={100}
+                value={form.name}
+                onChange={handleChange}
+                className="w-full rounded-xl border p-3"
+                placeholder="Masukkan nama obat"
+              />
+            </div>
+
+            {/* KATEGORI DAN JENIS */}
+            <div className="grid sm:grid-cols-2 gap-5">
+              <div>
+                <label
+                  htmlFor="medicine-category"
+                  className="block font-bold mb-2"
+                >
+                  Kategori
+                </label>
+
+                <input
+                  id="medicine-category"
+                  name="category"
+                  maxLength={50}
+                  value={form.category}
+                  onChange={handleChange}
+                  className="w-full rounded-xl border p-3"
+                  placeholder="Contoh: P3K"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="medicine-type"
+                  className="block font-bold mb-2"
+                >
+                  Jenis Obat
+                </label>
+
+                <select
+                  id="medicine-type"
+                  name="type"
+                  value={form.type}
+                  onChange={handleChange}
+                  className="w-full rounded-xl border p-3"
+                >
+                  <option value="sekali_pakai">
+                    Sekali Pakai
+                  </option>
+
+                  <option value="pinjam">
+                    Dapat Dipinjam
+                  </option>
+                </select>
+              </div>
+            </div>
+
+            {/* STOK */}
+            <div>
+              <label
+                htmlFor="medicine-stock"
+                className="block font-bold mb-2"
+              >
+                Stok
+              </label>
+
+              <input
+                id="medicine-stock"
+                name="stock"
+                type="number"
+                min="0"
+                step="1"
+                required
+                value={form.stock}
+                onChange={handleChange}
+                className="w-full rounded-xl border p-3"
+              />
+            </div>
+
+            {/* DESKRIPSI */}
+            <div>
+              <label
+                htmlFor="medicine-description"
+                className="block font-bold mb-2"
+              >
+                Deskripsi
+              </label>
+
+              <textarea
+                id="medicine-description"
+                name="description"
+                rows="3"
+                value={form.description}
+                onChange={handleChange}
+                className="w-full rounded-xl border p-3"
+                placeholder="Deskripsi obat"
+              />
+            </div>
+
+            {/* INFORMASI PENGGUNAAN */}
+            <div>
+              <label
+                htmlFor="medicine-usage"
+                className="block font-bold mb-2"
+              >
+                Informasi Penggunaan
+              </label>
+
+              <textarea
+                id="medicine-usage"
+                name="usage_info"
+                rows="3"
+                value={form.usage_info}
+                onChange={handleChange}
+                className="w-full rounded-xl border p-3"
+                placeholder="Cara penggunaan"
+              />
+            </div>
+
+            {/* FOTO OBAT */}
+            <div>
+              <label
+                htmlFor="medicine-image"
+                className="block font-bold mb-2"
+              >
+                Foto Obat
+              </label>
+
+              <input
+                id="medicine-image"
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={handlePhotoChange}
+                className="block w-full"
+              />
+
+              <p className="text-xs text-gray-500 mt-2">
+                Format JPG, PNG, atau WEBP. Maksimal 2 MB.
+                Kosongkan jika tidak ingin mengganti foto.
+              </p>
+
+              {preview && (
+                <div className="mt-4">
+                  <p className="text-sm text-gray-500 mb-2">
+                    Preview foto:
+                  </p>
+
+                  <img
+                    src={preview}
+                    alt="Preview obat"
+                    className="h-40 w-40 rounded-xl border object-contain p-2"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* TOMBOL */}
+            <div className="flex flex-wrap justify-end gap-3 pt-4">
+              <button
+                type="button"
+                onClick={resetForm}
+                disabled={loading}
+                className="rounded-xl border border-blue-500 px-6 py-3 text-blue-600 font-bold hover:bg-blue-50 disabled:opacity-50"
+              >
+                Batal
+              </button>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="rounded-xl bg-blue-600 px-6 py-3 text-white font-bold hover:bg-blue-700 disabled:opacity-50"
+              >
+                {loading
+                  ? 'Menyimpan...'
+                  : editingId !== null
+                    ? 'Simpan Perubahan'
+                    : 'Simpan'}
+              </button>
+            </div>
+          </form>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-10 w-full">
-          {filteredMedicines.map((item) => {
-            const isAvailable = Number(item.stock) > 0;
-            const resolvedImage = item.image || getLocalMedicineImage(item.name);
+        <>
+          {/* PENCARIAN */}
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari nama obat..."
+            className="mb-7 w-full rounded-xl border border-blue-400 bg-white p-4"
+          />
 
-            return (
-              <div key={item.id} className="flex flex-col">
-                <div className="relative w-full aspect-square rounded-xl bg-white border border-gray-200 flex items-center justify-center mb-4">
-                  {resolvedImage ? (
-                    <img
-                      src={resolvedImage}
-                      alt={item.name}
-                      className="h-full w-full object-contain p-3 mix-blend-multiply rounded-xl"
-                    />
-                  ) : (
-                    <span className="text-[14px] font-bold text-gray-400 tracking-wide">
-                      FOTO
+          {/* LOADING */}
+          {fetching ? (
+            <div className="rounded-xl bg-white p-10 text-center text-gray-500">
+              Memuat data obat...
+            </div>
+          ) : medicines.length === 0 ? (
+            <div className="rounded-xl bg-white p-10 text-center text-gray-500">
+              Belum ada data obat di database.
+            </div>
+          ) : filteredMedicines.length === 0 ? (
+            <div className="py-10 text-center text-gray-500">
+              Obat tidak ditemukan.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {filteredMedicines.map((item) => {
+                const image = getMedicineImage(item);
+
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-xl bg-white border border-gray-200 p-4 shadow-sm"
+                  >
+                    {/* FOTO PRODUK */}
+                    <div className="h-44 flex items-center justify-center mb-4 bg-gray-50 rounded-lg overflow-hidden">
+                      {image ? (
+                        <img
+                          src={image}
+                          alt={item.name}
+                          className="h-full w-full object-contain p-3"
+                          onError={(e) =>
+                            handleImageError(e, item)
+                          }
+                        />
+                      ) : (
+                        <span className="text-gray-400">
+                          Tidak ada foto
+                        </span>
+                      )}
+                    </div>
+
+                    {/* INFORMASI PRODUK */}
+                    <h2 className="font-bold text-lg">
+                      {item.name}
+                    </h2>
+
+                    <p className="text-sm text-gray-500 mt-1">
+                      Kategori: {item.category || 'Umum'}
+                    </p>
+
+                    <p className="text-sm text-gray-500">
+                      Jenis:{' '}
+                      {item.type === 'pinjam'
+                        ? 'Pinjam'
+                        : 'Sekali Pakai'}
+                    </p>
+
+                    <p className="font-bold mt-3">
+                      Stok: {item.stock}
+                    </p>
+
+                    {/* STATUS */}
+                    <span
+                      className={`inline-block mt-2 rounded-full px-3 py-1 text-xs font-bold ${
+                        Number(item.stock) > 0
+                          ? 'bg-green-100 text-green-700'
+                          : 'bg-red-100 text-red-700'
+                      }`}
+                    >
+                      {Number(item.stock) > 0
+                        ? 'Tersedia'
+                        : 'Habis'}
                     </span>
-                  )}
 
-                  <span
-                    className={`absolute -bottom-2.5 left-3 inline-flex items-center justify-center min-w-[78px] h-[22px] rounded-full px-3 text-[11px] font-bold text-white shadow-xs ${
-                      isAvailable ? 'bg-[#58D68D]' : 'bg-[#EC7063]'
-                    }`}
-                  >
-                    {isAvailable ? 'Tersedia' : 'Habis'}
-                  </span>
-                </div>
+                    {/* TOMBOL EDIT DAN HAPUS */}
+                    <div className="flex gap-2 mt-5">
+                      <button
+                        type="button"
+                        onClick={() => openEditForm(item)}
+                        className="flex-1 rounded-lg bg-blue-600 py-2 text-white font-bold hover:bg-blue-700"
+                      >
+                        Edit
+                      </button>
 
-                <h2 className="text-[16px] font-bold text-black leading-snug">
-                  {item.name}
-                </h2>
-                <p className="text-[11px] font-medium text-gray-700 mt-0.5">
-                  Kondisi: {item.condition || 'Baik'}
-                </p>
-
-                <div className="mt-2.5 flex items-center justify-between">
-                  <span className="text-[12px] font-bold text-black">
-                    Jumlah : {item.stock}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() => openEditView(item)}
-                    className="h-[26px] min-w-[66px] rounded-md bg-[#2563EB] hover:bg-[#1D4ED8] active:scale-[0.98] px-3 text-[11px] font-bold text-white transition cursor-pointer"
-                  >
-                    Edit
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item)}
+                        className="flex-1 rounded-lg bg-red-500 py-2 text-white font-bold hover:bg-red-600"
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

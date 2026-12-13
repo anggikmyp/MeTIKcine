@@ -1,13 +1,9 @@
 const db = require("../../db");
 
-// Samakan dengan konstanta pada middleware/validateMahasiswa.js (TBD No. 2)
 const MAX_DAILY_TAKE_QTY = 3;
 
-/**
- * Helper untuk mengecek apakah item obat termasuk kategori peminjaman (non-sekali pakai)
- */
 function isItemPeminjaman(obatRow) {
-  const jenisRaw = (obatRow.jenis || obatRow.tipe || obatRow.kategori || "")
+  const jenisRaw = (obatRow.jenis || obatRow.tipe || obatRow.type || obatRow.kategori || "")
     .toString()
     .toLowerCase();
 
@@ -20,18 +16,43 @@ function isItemPeminjaman(obatRow) {
 }
 
 /**
- * 1. Pengajuan Pengambilan Obat Sekali Pakai (Bagian 4.3 & REQ 4.3.1 - REQ 4.3.6)
+ * 1. Pengajuan Pengambilan Obat Sekali Pakai
  * POST /api/mahasiswa/pengambilan
  */
 async function ajukanPengambilan(req, res) {
   try {
-    const userId = req.user.id;
-    const { obat_id, jumlah, waktu_pengambilan, alasan } = req.body;
+    const userId = req.user?.id;
+    const obatId = req.body.obat_id ?? req.body.medicine_id ?? req.body.item_id;
+    const jumlah = Number(req.body.jumlah ?? req.body.quantity);
+    const waktuPengambilan = req.body.waktu_pengambilan || new Date();
+    const alasan = (req.body.alasan ?? req.body.notes ?? req.body.purpose ?? "")
+      .toString()
+      .trim();
 
-    // 1. Pastikan obat tersedia di katalog db_mtc_medicine
+    if (!userId) {
+      return res.status(401).json({
+        status: "error",
+        message: "Sesi pengguna tidak valid. Silakan login kembali.",
+      });
+    }
+
+    if (!obatId || !Number.isInteger(jumlah) || jumlah < 1) {
+      return res.status(400).json({
+        status: "error",
+        message: "ID obat dan jumlah pengajuan minimal 1 wajib diisi.",
+      });
+    }
+
+    if (!alasan) {
+      return res.status(400).json({
+        status: "error",
+        message: "Keperluan / alasan pengambilan wajib diisi.",
+      });
+    }
+
     const [obatRows] = await db.query(
       "SELECT * FROM db_mtc_medicine WHERE id = ? LIMIT 1",
-      [obat_id]
+      [obatId]
     );
 
     if (obatRows.length === 0) {
@@ -42,10 +63,9 @@ async function ajukanPengambilan(req, res) {
     }
 
     const obat = obatRows[0];
-    const namaObat = obat.nama_obat || obat.nama;
+    const namaObat = obat.nama_obat || obat.nama || obat.name || "Item";
 
-    // 2. Pastikan obat bukan obat keras dan memang item sekali pakai (pengambilan)
-    const kategoriLower = (obat.kategori || "").toString().toLowerCase();
+    const kategoriLower = (obat.kategori || obat.category || "").toString().toLowerCase();
     if (kategoriLower.includes("obat keras") || kategoriLower.includes("resep")) {
       return res.status(403).json({
         status: "error",
@@ -60,15 +80,13 @@ async function ajukanPengambilan(req, res) {
       });
     }
 
-    // 3. Validasi ketersediaan stok
-    if (Number(obat.stok) < jumlah) {
+    if (Number(obat.stok ?? obat.stock ?? 0) < jumlah) {
       return res.status(400).json({
         status: "error",
-        message: `Stok ${namaObat} tidak mencukupi (tersisa ${obat.stok}).`,
+        message: `Stok ${namaObat} tidak mencukupi (tersisa ${obat.stok ?? obat.stock ?? 0}).`,
       });
     }
 
-    // 4. Cek batas kuota harian mahasiswa (Bagian 4.3.1 & Bagian 5.1.4 poin 3)
     const [quotaRows] = await db.query(
       `SELECT COALESCE(SUM(jumlah), 0) AS total_hari_ini
        FROM db_mtc_transaction
@@ -88,13 +106,11 @@ async function ajukanPengambilan(req, res) {
       });
     }
 
-    // 5. Simpan pengajuan ke db_mtc_transaction dengan status 'Menunggu Persetujuan' (REQ 4.3.6)
-    // Catatan: Stok baru dikurangi saat Admin menyetujui/menyerahkan obat (Bagian 4.3.2 & 5.1.4)
     const [result] = await db.query(
       `INSERT INTO db_mtc_transaction
         (user_id, medicine_id, jenis_transaksi, jumlah, waktu_pengambilan, alasan, status)
        VALUES (?, ?, 'pengambilan', ?, ?, ?, 'Menunggu Persetujuan')`,
-      [userId, obat_id, jumlah, waktu_pengambilan, alasan]
+      [userId, obatId, jumlah, waktuPengambilan, alasan]
     );
 
     return res.status(201).json({
@@ -103,11 +119,11 @@ async function ajukanPengambilan(req, res) {
         "Pengajuan pengambilan obat berhasil dikirim dan sedang menunggu persetujuan Admin.",
       data: {
         id: result.insertId,
-        medicine_id: obat_id,
+        medicine_id: obatId,
         nama_obat: namaObat,
         jenis_transaksi: "pengambilan",
         jumlah,
-        waktu_pengambilan,
+        waktu_pengambilan: waktuPengambilan,
         alasan,
         status: "Menunggu Persetujuan",
       },
@@ -122,24 +138,44 @@ async function ajukanPengambilan(req, res) {
 }
 
 /**
- * 2. Pengajuan Peminjaman Obat / Perlengkapan Non-Sekali Pakai (Bagian 4.4 & REQ 4.4.1 - REQ 4.4.5)
+ * 2. Pengajuan Peminjaman Obat / Perlengkapan Non-Sekali Pakai
  * POST /api/mahasiswa/peminjaman
  */
 async function ajukanPeminjaman(req, res) {
   try {
-    const userId = req.user.id;
-    const {
-      obat_id,
-      jumlah,
-      waktu_peminjaman,
-      waktu_pengembalian,
-      alasan,
-    } = req.body;
+    const userId = req.user?.id;
+    const obatId = req.body.obat_id ?? req.body.medicine_id ?? req.body.item_id;
+    const jumlah = Number(req.body.jumlah ?? req.body.quantity);
+    const waktuPeminjaman = req.body.waktu_peminjaman || new Date();
+    const waktuPengembalian = req.body.waktu_pengembalian || null;
+    const alasan = (req.body.alasan ?? req.body.notes ?? req.body.purpose ?? "")
+      .toString()
+      .trim();
 
-    // 1. Pastikan obat/perlengkapan ada di katalog
+    if (!userId) {
+      return res.status(401).json({
+        status: "error",
+        message: "Sesi pengguna tidak valid. Silakan login kembali.",
+      });
+    }
+
+    if (!obatId || !Number.isInteger(jumlah) || jumlah < 1) {
+      return res.status(400).json({
+        status: "error",
+        message: "ID barang dan jumlah pinjam minimal 1 wajib diisi.",
+      });
+    }
+
+    if (!alasan) {
+      return res.status(400).json({
+        status: "error",
+        message: "Keperluan / alasan peminjaman wajib diisi.",
+      });
+    }
+
     const [obatRows] = await db.query(
       "SELECT * FROM db_mtc_medicine WHERE id = ? LIMIT 1",
-      [obat_id]
+      [obatId]
     );
 
     if (obatRows.length === 0) {
@@ -150,9 +186,8 @@ async function ajukanPeminjaman(req, res) {
     }
 
     const obat = obatRows[0];
-    const namaObat = obat.nama_obat || obat.nama;
+    const namaObat = obat.nama_obat || obat.nama || obat.name || "Item";
 
-    // 2. Pastikan item memang termasuk kategori non-sekali pakai (bisa dipinjam)
     if (!isItemPeminjaman(obat)) {
       return res.status(400).json({
         status: "error",
@@ -160,25 +195,23 @@ async function ajukanPeminjaman(req, res) {
       });
     }
 
-    // 3. Validasi ketersediaan stok
-    if (Number(obat.stok) < jumlah) {
+    if (Number(obat.stok ?? obat.stock ?? 0) < jumlah) {
       return res.status(400).json({
         status: "error",
-        message: `Stok ${namaObat} tidak mencukupi untuk dipinjam (tersisa ${obat.stok}).`,
+        message: `Stok ${namaObat} tidak mencukupi untuk dipinjam (tersisa ${obat.stok ?? obat.stock ?? 0}).`,
       });
     }
 
-    // 4. Simpan pengajuan peminjaman dengan status 'Menunggu Persetujuan' (REQ 4.4.5)
     const [result] = await db.query(
       `INSERT INTO db_mtc_transaction
         (user_id, medicine_id, jenis_transaksi, jumlah, waktu_peminjaman, waktu_pengembalian, alasan, status)
        VALUES (?, ?, 'peminjaman', ?, ?, ?, ?, 'Menunggu Persetujuan')`,
       [
         userId,
-        obat_id,
+        obatId,
         jumlah,
-        waktu_peminjaman,
-        waktu_pengembalian,
+        waktuPeminjaman,
+        waktuPengembalian,
         alasan,
       ]
     );
@@ -189,12 +222,12 @@ async function ajukanPeminjaman(req, res) {
         "Pengajuan peminjaman berhasil dikirim. Harap tunggu persetujuan Admin sebelum mengambil barang di pos kesehatan TIK.",
       data: {
         id: result.insertId,
-        medicine_id: obat_id,
+        medicine_id: obatId,
         nama_obat: namaObat,
         jenis_transaksi: "peminjaman",
         jumlah,
-        waktu_peminjaman,
-        waktu_pengembalian,
+        waktu_peminjaman: waktuPeminjaman,
+        waktu_pengembalian: waktuPengembalian,
         alasan,
         status: "Menunggu Persetujuan",
       },
@@ -209,12 +242,26 @@ async function ajukanPeminjaman(req, res) {
 }
 
 /**
- * 3. Pembatalan Pengajuan Pengambilan / Peminjaman oleh Mahasiswa (Flowchart Mahasiswa)
+ * Handler gabungan untuk POST /api/v1/transactions
+ */
+async function buatTransaksi(req, res) {
+  const tipeRaw = (req.body.type ?? req.body.jenis_transaksi ?? "")
+    .toString()
+    .toLowerCase();
+
+  if (tipeRaw.includes("pinjam")) {
+    return ajukanPeminjaman(req, res);
+  }
+  return ajukanPengambilan(req, res);
+}
+
+/**
+ * 3. Pembatalan Pengajuan Pengambilan / Peminjaman oleh Mahasiswa
  * PATCH /api/mahasiswa/transaksi/:id/cancel
  */
 async function batalkanTransaksi(req, res) {
   try {
-    const userId = req.user.id;
+    const userId = req.user?.id;
     const transaksiId = Number(req.params.id);
 
     if (!Number.isInteger(transaksiId) || transaksiId <= 0) {
@@ -224,7 +271,6 @@ async function batalkanTransaksi(req, res) {
       });
     }
 
-    // Pastikan transaksi milik mahasiswa yang sedang login (Keamanan Bagian 5.1.3 poin 4)
     const [rows] = await db.query(
       "SELECT id, jenis_transaksi, status FROM db_mtc_transaction WHERE id = ? AND user_id = ? LIMIT 1",
       [transaksiId, userId]
@@ -239,7 +285,6 @@ async function batalkanTransaksi(req, res) {
 
     const transaksi = rows[0];
 
-    // Pembatalan hanya diizinkan selama belum diproses/disetujui Admin
     if (transaksi.status !== "Menunggu Persetujuan") {
       return res.status(400).json({
         status: "error",
@@ -275,12 +320,12 @@ async function batalkanTransaksi(req, res) {
 }
 
 /**
- * 4. Pengajuan Pengembalian Obat yang Dipinjam (Bagian 4.4.2 & Laporan Tahap 2)
+ * 4. Pengajuan Pengembalian Obat yang Dipinjam
  * PATCH /api/mahasiswa/peminjaman/:id/kembalikan
  */
 async function ajukanPengembalian(req, res) {
   try {
-    const userId = req.user.id;
+    const userId = req.user?.id;
     const transaksiId = Number(req.params.id);
     const kondisiPengembalian = (req.body?.kondisi || "Baik / Utuh")
       .toString()
@@ -316,7 +361,6 @@ async function ajukanPengembalian(req, res) {
       });
     }
 
-    // Hanya transaksi yang sudah disetujui/diserahkan yang bisa diajukan pengembaliannya
     const allowedStatuses = ["Disetujui", "Obat telah diserahkan"];
     if (!allowedStatuses.includes(transaksi.status)) {
       return res.status(400).json({
@@ -325,7 +369,6 @@ async function ajukanPengembalian(req, res) {
       });
     }
 
-    // Ubah status agar Admin melakukan verifikasi fisik & memperbarui stok (Bagian 4.4.2 poin 18)
     await db.query(
       `UPDATE db_mtc_transaction
        SET status = 'Menunggu Konfirmasi Pengembalian',
@@ -356,6 +399,7 @@ async function ajukanPengembalian(req, res) {
 module.exports = {
   ajukanPengambilan,
   ajukanPeminjaman,
+  buatTransaksi,
   batalkanTransaksi,
   ajukanPengembalian,
 };
