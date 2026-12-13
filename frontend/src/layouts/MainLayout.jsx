@@ -318,7 +318,6 @@ export default function MainLayout() {
             })}
           </nav>
         </div>
-
         <div className="pt-8 pl-2">
           <button
             type="button"
