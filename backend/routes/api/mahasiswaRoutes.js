@@ -2,14 +2,14 @@ const express = require("express");
 const router = express.Router();
 
 const { requireLogin: authMiddleware } = require("../../middleware/auth");
-const { loginRateLimiter } = require("../../middleware/mahasiswa/rateLimiter");
+const { loginRateLimiter } = require("../../middleware/mahasiswa/RateLimiter");
 const {
   validateRegister,
   validateLogin,
   validatePengambilan,
   validatePeminjaman,
   validateDonasi,
-} = require("../../middleware/mahasiswa/validateMahasiswa");
+} = require("../../middleware/mahasiswa/ValidateMahasiswa");
 const { uploadImage } = require("../../lib/upload");
 
 const authController = require("../../controllers/mahasiswa/authMahasiswaController");
