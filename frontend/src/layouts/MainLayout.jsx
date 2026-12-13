@@ -30,12 +30,16 @@ export default function MainLayout() {
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
 
   const handleLogout = () => {
+    setProfileMenuOpen(false);
+
     if (logout) logout();
+
     navigate('/login');
   };
 
   const handleProfile = () => {
     setProfileMenuOpen(false);
+
     navigate(user?.role === 'admin' ? '/admin/profile' : '/profile');
   };
 
@@ -157,6 +161,7 @@ export default function MainLayout() {
                     <p className="text-xs font-bold text-gray-900 truncate">
                       {displayName}
                     </p>
+
                     <p className="text-[11px] text-gray-500 truncate">
                       {user?.email || displaySub}
                     </p>
@@ -278,6 +283,9 @@ export default function MainLayout() {
   // ========================================
   // TAMPILAN ADMIN
   // ========================================
+  const adminName = user?.name || user?.username || 'Admin';
+  const adminEmail = user?.email || 'Administrator';
+
   return (
     <div
       style={{ fontFamily: "'Inter', sans-serif" }}
@@ -291,23 +299,73 @@ export default function MainLayout() {
         }}
       >
         <div>
+          {/* PROFIL ADMIN + DROPDOWN */}
           <div className="flex flex-col items-center mb-10">
-            <Link
-              to="/admin/profile"
-              title="Profil Saya"
-              className="h-[132px] w-[132px] rounded-full bg-white flex items-center justify-center shadow-sm hover:scale-[1.03] transition cursor-pointer overflow-hidden"
-            >
-              <img
-                src={resolveAvatarUrl(user?.avatar || user?.photo) || bebekAvatar}
-                alt="Profil Admin"
-                className="h-full w-full object-cover"
-                onError={(e) => {
-                  e.currentTarget.src = bebekAvatar;
-                }}
-              />
-            </Link>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
+                className="h-[132px] w-[132px] rounded-full bg-white flex items-center justify-center shadow-sm hover:scale-[1.03] transition cursor-pointer overflow-hidden border-4 border-white/50 focus:outline-none"
+                aria-label="Buka menu profil admin"
+                aria-expanded={profileMenuOpen}
+              >
+                <img
+                  src={resolveAvatarUrl(user?.avatar || user?.photo) || bebekAvatar}
+                  alt="Profil Admin"
+                  className="h-full w-full object-cover"
+                  onError={(e) => {
+                    e.currentTarget.src = bebekAvatar;
+                  }}
+                />
+              </button>
+
+              {profileMenuOpen && (
+                <div className="absolute left-1/2 -translate-x-1/2 top-full mt-3 w-56 rounded-xl bg-white shadow-xl border border-gray-100 py-2 text-gray-800 z-50">
+                  <div className="px-4 py-3 border-b border-gray-100">
+                    <p className="text-sm font-bold text-gray-900 truncate">
+                      {adminName}
+                    </p>
+
+                    <p className="text-xs text-gray-500 truncate">
+                      {adminEmail}
+                    </p>
+
+                    <p className="text-[10px] text-blue-600 font-semibold mt-1">
+                      Administrator
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleProfile}
+                    className="w-full flex items-center gap-3 text-left px-4 py-3 text-sm font-semibold text-gray-700 hover:bg-blue-50 hover:text-blue-600 transition cursor-pointer"
+                  >
+                    <span>👤</span>
+                    <span>Profil Saya</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="w-full flex items-center gap-3 text-left px-4 py-3 text-sm font-semibold text-red-600 hover:bg-red-50 transition cursor-pointer"
+                  >
+                    <span>↪</span>
+                    <span>Keluar / Logout</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <p className="mt-4 text-sm font-bold text-white">
+              {adminName}
+            </p>
+
+            <p className="mt-1 text-xs text-white/85">
+              Administrator
+            </p>
           </div>
 
+          {/* NAVIGASI ADMIN */}
           <nav className="flex flex-col space-y-2.5 pl-2">
             {adminMenus.map((item) => {
               const active = checkMenuActive(item);
@@ -329,6 +387,7 @@ export default function MainLayout() {
           </nav>
         </div>
 
+        {/* LOGOUT SIDEBAR */}
         <div className="pt-8 pl-2">
           <button
             type="button"
@@ -340,6 +399,7 @@ export default function MainLayout() {
         </div>
       </aside>
 
+      {/* KONTEN ADMIN */}
       <main className="flex-1 bg-white px-6 sm:px-12 lg:px-14 py-10 overflow-x-auto">
         <Outlet />
       </main>

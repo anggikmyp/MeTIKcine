@@ -1,39 +1,126 @@
 
 const { Pool } = require('pg');
+const path = require('path');
+const dotenv = require('dotenv');
+
+// ======================================================
+// LOAD ENV DARI FOLDER BACKEND
+// ======================================================
+
+dotenv.config({
+  path: path.join(__dirname, '.env'),
+  override: true
+});
+
+// ======================================================
+// VALIDASI DATABASE URL
+// ======================================================
 
 if (!process.env.DATABASE_URL) {
-  throw new Error('DATABASE_URL belum diatur di file .env');
+  throw new Error(
+    'DATABASE_URL belum diatur di backend/.env'
+  );
 }
+
+let databaseUrl;
+
+try {
+  databaseUrl = new URL(process.env.DATABASE_URL);
+
+  if (
+    !['postgres:', 'postgresql:'].includes(databaseUrl.protocol)
+  ) {
+    throw new Error('Protocol database harus PostgreSQL.');
+  }
+
+  console.log('================================');
+  console.log('KONFIGURASI DATABASE SUPABASE');
+  console.log('================================');
+  console.log('Database Host :', databaseUrl.hostname);
+  console.log('Database Port :', databaseUrl.port || '5432');
+  console.log('Database Name :', databaseUrl.pathname);
+  console.log('URL Terdeteksi:', true);
+  console.log('================================');
+
+} catch (error) {
+  throw new Error(
+    `DATABASE_URL tidak valid: ${error.message}`
+  );
+}
+
+// ======================================================
+// POSTGRESQL POOL
+// ======================================================
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
+
   ssl: {
     rejectUnauthorized: false
   },
-  max: 10
+
+  max: 10,
+
+  idleTimeoutMillis: 30000,
+
+  connectionTimeoutMillis: 10000
 });
 
-// Mengubah placeholder MySQL (?) menjadi PostgreSQL ($1, $2, dst.)
+// ======================================================
+// ERROR HANDLER DATABASE
+// ======================================================
+
+pool.on('error', (error) => {
+  console.error(
+    'DATABASE POOL ERROR:',
+    error.message
+  );
+});
+
+// ======================================================
+// MENGUBAH PLACEHOLDER MYSQL (?) KE POSTGRESQL ($1, $2)
+// ======================================================
+
 function convertSQL(sql) {
   let index = 0;
-  return sql.replace(/\?/g, () => `$${++index}`);
+
+  return sql.replace(/\?/g, () => {
+    return `$${++index}`;
+  });
 }
 
-// Menjalankan query dan menyesuaikan hasilnya
+// ======================================================
+// MENJALANKAN QUERY
+// ======================================================
+
 async function execute(client, sql, params = []) {
   let query = sql.trim().replace(/;$/, '');
+
   const isInsert = /^\s*INSERT\s+INTO/i.test(query);
 
-  // PostgreSQL membutuhkan RETURNING untuk mendapatkan ID hasil INSERT
-  if (isInsert && !/\bRETURNING\b/i.test(query)) {
+  // PostgreSQL membutuhkan RETURNING untuk mendapatkan ID INSERT
+
+  if (
+    isInsert &&
+    !/\bRETURNING\b/i.test(query)
+  ) {
     query += ' RETURNING id';
   }
 
-  const result = await client.query(convertSQL(query), params);
+  const convertedQuery = convertSQL(query);
+
+  const result = await client.query(
+    convertedQuery,
+    params
+  );
+
+  // SELECT dan WITH
 
   if (/^\s*(SELECT|WITH)\b/i.test(query)) {
     return [result.rows];
   }
+
+  // INSERT, UPDATE, DELETE
 
   return [{
     insertId: result.rows[0]?.id ?? null,
@@ -41,6 +128,10 @@ async function execute(client, sql, params = []) {
     rows: result.rows
   }];
 }
+
+// ======================================================
+// DATABASE ADAPTER
+// ======================================================
 
 const db = {
   query(sql, params = []) {
@@ -77,5 +168,9 @@ const db = {
     await pool.end();
   }
 };
+
+// ======================================================
+// EXPORT DATABASE
+// ======================================================
 
 module.exports = db;

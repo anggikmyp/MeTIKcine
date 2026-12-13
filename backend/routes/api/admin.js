@@ -32,7 +32,9 @@ function validateMedicine(body) {
   const errors = [];
 
   if (!name) errors.push('Nama obat wajib diisi.');
-  if (name.length > 100) errors.push('Nama obat maksimal 100 karakter.');
+  if (name.length > 100) {
+    errors.push('Nama obat maksimal 100 karakter.');
+  }
 
   if (category.length > 50) {
     errors.push('Kategori maksimal 50 karakter.');
@@ -64,7 +66,6 @@ function validateMedicine(body) {
 router.get(
   '/dashboard',
   wrap(async (req, res) => {
-    // Statistik dashboard
     const [[stats]] = await db.query(
       `SELECT
         (SELECT COUNT(*)
@@ -72,7 +73,8 @@ router.get(
          WHERE role = 'mahasiswa') AS total_mahasiswa,
 
         (SELECT COUNT(*)
-         FROM db_mtc_medicine) AS total_obat,
+         FROM db_mtc_medicine
+         WHERE is_deleted = FALSE) AS total_obat,
 
         (SELECT COUNT(*)
          FROM db_mtc_transaction
@@ -92,16 +94,15 @@ router.get(
          WHERE status = 'menunggu') AS donasi`
     );
 
-    // Obat dengan stok rendah
     const [low_stock_medicines] = await db.query(
       `SELECT id, name, stock
        FROM db_mtc_medicine
        WHERE stock <= ?
+         AND is_deleted = FALSE
        ORDER BY stock, name`,
       [parseInt(process.env.LOW_STOCK, 10) || 5]
     );
 
-    // Transaksi terbaru
     const [latest_transactions] = await db.query(
       `SELECT
         t.*,
@@ -115,7 +116,6 @@ router.get(
        LIMIT 10`
     );
 
-    // Donasi terbaru
     const [latest_donations] = await db.query(
       `SELECT
         d.*,
@@ -176,6 +176,7 @@ router.get(
 // ========================================
 
 // GET /api/v1/admin/medicines
+// Hanya menampilkan obat yang masih aktif.
 router.get(
   '/medicines',
   wrap(async (req, res) => {
@@ -190,9 +191,38 @@ router.get(
         image_url,
         stock,
         created_at,
-        updated_at
+        updated_at,
+        is_deleted
        FROM db_mtc_medicine
+       WHERE is_deleted = FALSE
        ORDER BY name ASC`
+    );
+
+    res.json({ data: rows });
+  })
+);
+
+// GET /api/v1/admin/medicines/deleted
+// Daftar obat yang sudah dihapus.
+router.get(
+  '/medicines/deleted',
+  wrap(async (req, res) => {
+    const [rows] = await db.query(
+      `SELECT
+        id,
+        name,
+        category,
+        type,
+        description,
+        usage_info,
+        image_url,
+        stock,
+        created_at,
+        updated_at,
+        is_deleted
+       FROM db_mtc_medicine
+       WHERE is_deleted = TRUE
+       ORDER BY updated_at DESC`
     );
 
     res.json({ data: rows });
@@ -217,9 +247,10 @@ router.post(
             description,
             usage_info,
             image_url,
-            stock
+            stock,
+            is_deleted
           )
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, FALSE)`,
         [
           medicine.name,
           medicine.category,
@@ -232,7 +263,9 @@ router.post(
       );
 
       const [[created]] = await db.query(
-        `SELECT * FROM db_mtc_medicine WHERE id = ?`,
+        `SELECT *
+         FROM db_mtc_medicine
+         WHERE id = ?`,
         [result.insertId]
       );
 
@@ -253,11 +286,21 @@ router.put(
     const medicine = validateMedicine(req.body);
 
     const [[existing]] = await db.query(
-      `SELECT * FROM db_mtc_medicine WHERE id = ?`,
+      `SELECT *
+       FROM db_mtc_medicine
+       WHERE id = ?`,
       [id]
     );
 
     if (!existing) notFound('Obat');
+
+    if (existing.is_deleted) {
+      throw apiError(
+        'Obat sudah dihapus. Pulihkan obat terlebih dahulu.',
+        400,
+        'MEDICINE_DELETED'
+      );
+    }
 
     const newImage = req.file
       ? imageUrl(req.file)
@@ -291,7 +334,9 @@ router.put(
       }
 
       const [[updated]] = await db.query(
-        `SELECT * FROM db_mtc_medicine WHERE id = ?`,
+        `SELECT *
+         FROM db_mtc_medicine
+         WHERE id = ?`,
         [id]
       );
 
@@ -303,6 +348,10 @@ router.put(
   })
 );
 
+// ========================================
+// SOFT DELETE OBAT
+// ========================================
+
 // DELETE /api/v1/admin/medicines/:id
 router.delete(
   '/medicines/:id',
@@ -310,7 +359,7 @@ router.delete(
     const id = idParam(req);
 
     const [[existing]] = await db.query(
-      `SELECT id, image_url
+      `SELECT id, is_deleted
        FROM db_mtc_medicine
        WHERE id = ?`,
       [id]
@@ -318,33 +367,68 @@ router.delete(
 
     if (!existing) notFound('Obat');
 
-    try {
-      await db.query(
-        `DELETE FROM db_mtc_medicine WHERE id = ?`,
-        [id]
+    if (existing.is_deleted) {
+      throw apiError(
+        'Obat sudah dihapus sebelumnya.',
+        400,
+        'MEDICINE_ALREADY_DELETED'
       );
-    } catch (error) {
-      if (
-        error.code === 'ER_ROW_IS_REFERENCED_2'
-      ) {
-        throw apiError(
-          'Obat tidak bisa dihapus karena sudah digunakan dalam transaksi atau donasi.',
-          409,
-          'MEDICINE_IN_USE'
-        );
-      }
-
-      throw error;
     }
 
-    if (existing.image_url) {
-      removeFile(existing.image_url);
-    }
+    await db.query(
+      `UPDATE db_mtc_medicine
+       SET is_deleted = TRUE
+       WHERE id = ?`,
+      [id]
+    );
 
     res.json({
       data: {
         id,
-        message: 'Obat berhasil dihapus.',
+        message: 'Obat berhasil dihapus dari katalog.',
+      },
+    });
+  })
+);
+
+// ========================================
+// RESTORE / PULIHKAN OBAT
+// ========================================
+
+// POST /api/v1/admin/medicines/:id/restore
+router.post(
+  '/medicines/:id/restore',
+  wrap(async (req, res) => {
+    const id = idParam(req);
+
+    const [[existing]] = await db.query(
+      `SELECT id, is_deleted
+       FROM db_mtc_medicine
+       WHERE id = ?`,
+      [id]
+    );
+
+    if (!existing) notFound('Obat');
+
+    if (!existing.is_deleted) {
+      throw apiError(
+        'Obat masih aktif.',
+        400,
+        'MEDICINE_NOT_DELETED'
+      );
+    }
+
+    await db.query(
+      `UPDATE db_mtc_medicine
+       SET is_deleted = FALSE
+       WHERE id = ?`,
+      [id]
+    );
+
+    res.json({
+      data: {
+        id,
+        message: 'Obat berhasil dipulihkan.',
       },
     });
   })

@@ -1,3 +1,4 @@
+
 import api from "./api";
 
 const adminService = {
@@ -13,30 +14,35 @@ const adminService = {
       .then((res) => res.data),
 
   // =====================================
+  // DATA OBAT
+  // =====================================
+
+  getMedicines: (params = {}) =>
+    api.get("/medicines", { params }).then((res) => res.data),
+
+  updateMedicine: (id, data) =>
+    api.put(`/medicines/${id}`, data).then((res) => res.data),
+
+  deleteMedicine: (id) =>
+    api.delete(`/medicines/${id}`).then((res) => res.data),
+
+  // =====================================
   // TRANSAKSI
   // =====================================
 
-  // Ambil seluruh transaksi.
-  // Backend mengizinkan admin melihat seluruh transaksi melalui endpoint ini.
-  getTransactions: () => api.get("/transactions").then((res) => res.data),
+  getTransactions: () =>
+    api.get("/transactions").then((res) => res.data),
 
-  // ADMIN MENYETUJUI PENGAJUAN
   approveTransaction: (id, admin_note = "") =>
     api
-      .patch(`/transactions/${id}/approve`, {
-        admin_note,
-      })
+      .patch(`/transactions/${id}/approve`, { admin_note })
       .then((res) => res.data),
 
-  // ADMIN MENOLAK PENGAJUAN
   rejectTransaction: (id, admin_note = "") =>
     api
-      .patch(`/transactions/${id}/reject`, {
-        admin_note,
-      })
+      .patch(`/transactions/${id}/reject`, { admin_note })
       .then((res) => res.data),
 
-  // ADMIN MENYERAHKAN OBAT / ALAT
   handoverTransaction: (id, admin_note = "") =>
     api
       .patch(`/transactions/${id}/status`, {
@@ -45,7 +51,6 @@ const adminService = {
       })
       .then((res) => res.data),
 
-  // ADMIN MENGKONFIRMASI PENGEMBALIAN
   completeReturn: (id, return_condition = "baik", admin_note = "") =>
     api
       .patch(`/transactions/${id}/complete-return`, {

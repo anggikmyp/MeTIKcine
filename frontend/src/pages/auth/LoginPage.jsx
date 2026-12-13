@@ -1,5 +1,8 @@
+
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { GoogleLogin } from '@react-oauth/google';
+
 import { useAuth } from '../../context/AuthContext';
 import logoMetikcine from '../../assets/LOGOMETIKCINE.png';
 
@@ -10,25 +13,73 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const { login } = useAuth();
+  const { login, googleLogin } = useAuth();
   const navigate = useNavigate();
+
+  // ======================================================
+  // LOGIN EMAIL / NIM DAN PASSWORD
+  // ======================================================
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     setError('');
     setLoading(true);
+
     try {
-      const userData = await login({ identifier: email, email, password });
+      const userData = await login({
+        identifier: email,
+        email,
+        password,
+      });
+
       if (userData?.role === 'admin') {
         navigate('/admin');
-      } else {
+      } else if (userData?.role === 'mahasiswa') {
         navigate('/dashboard');
+      } else {
+        setError('Role akun tidak dikenali.');
       }
     } catch (err) {
       setError(
         err.response?.data?.error?.message ||
           err.response?.data?.message ||
+          err.message ||
           'Login gagal. Periksa kembali email/NIM dan password Anda.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // ======================================================
+  // LOGIN GOOGLE
+  // ======================================================
+
+  const handleGoogleSuccess = async (response) => {
+    setError('');
+
+    if (!response?.credential) {
+      setError('Credential Google tidak ditemukan.');
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      const userData = await googleLogin(response.credential);
+
+      if (userData?.role === 'mahasiswa') {
+        navigate('/dashboard');
+      } else {
+        setError('Login Google hanya diperbolehkan untuk mahasiswa.');
+      }
+    } catch (err) {
+      setError(
+        err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          err.message ||
+          'Login Google gagal. Pastikan menggunakan email mahasiswa PNJ yang sudah terdaftar.'
       );
     } finally {
       setLoading(false);
@@ -38,8 +89,9 @@ export default function LoginPage() {
   return (
     <div
       style={{ fontFamily: "'Inter', sans-serif" }}
-      className="relative min-h-screen w-full bg-white flex items-center justify-center overflow-hidden px-4"
+      className="relative min-h-screen w-full bg-white flex items-center justify-center overflow-hidden px-4 py-8"
     >
+      {/* BACKGROUND */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -z-0 h-[460px] w-[460px] rounded-full opacity-65 blur-3xl"
@@ -50,24 +102,31 @@ export default function LoginPage() {
       />
 
       <div className="relative z-10 w-full max-w-[540px] flex flex-col items-center">
+
+        {/* LOGO */}
         <div className="flex flex-col items-center mb-10 select-none">
           <img
             src={logoMetikcine}
             alt="MeTIKcine Politeknik Negeri Jakarta"
             className="h-24 sm:h-28 w-auto object-contain"
           />
+
           <p className="mt-1 text-[16px] sm:text-[17px] font-medium text-[#1D63DC] tracking-tight">
             Politeknik Negeri Jakarta
           </p>
         </div>
 
+        {/* ERROR */}
         {error && (
           <div className="w-full mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600 text-center">
             {error}
           </div>
         )}
 
+        {/* FORM LOGIN */}
         <form onSubmit={handleSubmit} className="w-full space-y-6">
+
+          {/* EMAIL / NIM */}
           <div>
             <label
               htmlFor="email"
@@ -75,6 +134,7 @@ export default function LoginPage() {
             >
               Email atau NIM
             </label>
+
             <input
               id="email"
               type="text"
@@ -86,6 +146,7 @@ export default function LoginPage() {
             />
           </div>
 
+          {/* PASSWORD */}
           <div>
             <label
               htmlFor="password"
@@ -93,6 +154,7 @@ export default function LoginPage() {
             >
               Password
             </label>
+
             <div className="relative">
               <input
                 id="password"
@@ -103,10 +165,15 @@ export default function LoginPage() {
                 placeholder="Masukan Password Disini"
                 className="w-full h-[54px] rounded-xl bg-[#EAEAEA]/90 pl-5 pr-12 text-[15px] font-normal text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
               />
+
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                aria-label={
+                  showPassword
+                    ? 'Sembunyikan password'
+                    : 'Lihat password'
+                }
                 className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-800 focus:outline-none cursor-pointer"
               >
                 {showPassword ? (
@@ -149,6 +216,7 @@ export default function LoginPage() {
             </div>
           </div>
 
+          {/* TOMBOL LOGIN */}
           <div className="pt-4 flex flex-col items-center">
             <button
               type="submit"
@@ -169,6 +237,41 @@ export default function LoginPage() {
             </p>
           </div>
         </form>
+
+        {/* PEMISAH */}
+        <div className="w-full mt-7 mb-5 flex items-center gap-3">
+          <div className="flex-1 h-px bg-gray-200" />
+
+          <span className="text-sm text-gray-400">
+            atau masuk dengan
+          </span>
+
+          <div className="flex-1 h-px bg-gray-200" />
+        </div>
+
+        {/* GOOGLE LOGIN */}
+        <div className="w-full flex flex-col items-center">
+          <div className="max-w-full">
+            <GoogleLogin
+              onSuccess={handleGoogleSuccess}
+              onError={() => {
+                setError(
+                  'Gagal menghubungkan akun Google. Silakan coba lagi.'
+                );
+              }}
+              theme="outline"
+              size="large"
+              text="continue_with"
+              shape="rectangular"
+              width="330"
+            />
+          </div>
+
+          <p className="mt-3 text-xs text-gray-500 text-center">
+            Khusus mahasiswa dengan email @mhsw.pnj.ac.id
+          </p>
+        </div>
+
       </div>
     </div>
   );

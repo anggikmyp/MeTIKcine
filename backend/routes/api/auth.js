@@ -5,10 +5,36 @@ const jwt = require("jsonwebtoken");
 const multer = require("multer");
 const path = require("path");
 const fs = require("fs");
+const { OAuth2Client } = require("google-auth-library");
 
 const db = require("../../db");
 const { wrap, fail } = require("../../lib/util");
 const { requireLogin } = require("../../middleware/auth");
+
+// ======================================================
+// GOOGLE OAUTH CLIENT
+// ======================================================
+
+const googleClient = new OAuth2Client(
+  process.env.GOOGLE_CLIENT_ID
+);
+
+// ======================================================
+// KONFIGURASI DOMAIN EMAIL MAHASISWA
+// ======================================================
+
+const ALLOWED_EMAIL_DOMAIN = (
+  process.env.ALLOWED_EMAIL_DOMAIN || "stu.pnj.ac.id"
+)
+  .trim()
+  .toLowerCase()
+  .replace(/^@/, "");
+
+function isAllowedStudentEmail(email) {
+  const normalizedEmail = (email || "").trim().toLowerCase();
+
+  return normalizedEmail.endsWith(`@${ALLOWED_EMAIL_DOMAIN}`);
+}
 
 // ======================================================
 // FOLDER UPLOAD FOTO PROFIL
@@ -86,6 +112,40 @@ function isValidEmail(email) {
 }
 
 // ======================================================
+// HELPER MEMBUAT DATA USER
+// ======================================================
+
+function createUserData(u) {
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    nim: u.nim,
+    phone: u.phone,
+    class_name: u.class_name,
+    job_title: u.job_title,
+    avatar: u.avatar || null,
+    role: u.role,
+  };
+}
+
+// ======================================================
+// HELPER MEMBUAT JWT METIKCINE
+// ======================================================
+
+function createToken(user) {
+  if (!process.env.JWT_SECRET) {
+    throw new Error("JWT_SECRET belum dikonfigurasi.");
+  }
+
+  return jwt.sign(
+    user,
+    process.env.JWT_SECRET,
+    { expiresIn: "8h" }
+  );
+}
+
+// ======================================================
 // GET /api/v1/config
 // ======================================================
 
@@ -95,7 +155,7 @@ router.get("/config", (req, res) => {
       daily_quota: parseInt(process.env.DAILY_QUOTA, 10) || 3,
       max_loan_days: parseInt(process.env.MAX_LOAN_DAYS, 10) || 7,
       low_stock: parseInt(process.env.LOW_STOCK, 10) || 5,
-      email_domain: process.env.ALLOWED_EMAIL_DOMAIN || null,
+      email_domain: ALLOWED_EMAIL_DOMAIN,
     },
   });
 });
@@ -178,23 +238,131 @@ router.post(
       [u.id]
     );
 
-    const user = {
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      nim: u.nim,
-      phone: u.phone,
-      class_name: u.class_name,
-      job_title: u.job_title,
-      avatar: u.avatar || null,
-      role: u.role,
-    };
+    const user = createUserData(u);
+    const token = createToken(user);
 
-    const token = jwt.sign(
-      user,
-      process.env.JWT_SECRET,
-      { expiresIn: "8h" }
+    res.json({
+      data: {
+        token,
+        user,
+      },
+    });
+  })
+);
+
+// ======================================================
+// POST /api/v1/auth/google-login
+// LOGIN GOOGLE KHUSUS MAHASISWA PNJ
+// DOMAIN: @stu.pnj.ac.id
+// ======================================================
+
+router.post(
+  "/auth/google-login",
+  wrap(async (req, res) => {
+    const credential = req.body?.credential;
+
+    if (!credential) {
+      fail(
+        "Credential Google tidak ditemukan.",
+        400,
+        "GOOGLE_CREDENTIAL_REQUIRED"
+      );
+    }
+
+    if (!process.env.GOOGLE_CLIENT_ID) {
+      fail(
+        "Konfigurasi Google Login belum tersedia di server.",
+        500,
+        "GOOGLE_CONFIG_ERROR"
+      );
+    }
+
+    // VERIFIKASI TOKEN GOOGLE
+
+    let ticket;
+
+    try {
+      ticket = await googleClient.verifyIdToken({
+        idToken: credential,
+        audience: process.env.GOOGLE_CLIENT_ID,
+      });
+    } catch (error) {
+      fail(
+        "Verifikasi akun Google gagal. Silakan coba lagi.",
+        401,
+        "GOOGLE_VERIFICATION_FAILED"
+      );
+    }
+
+    const googleUser = ticket.getPayload();
+
+    if (
+      !googleUser ||
+      !googleUser.email ||
+      googleUser.email_verified !== true
+    ) {
+      fail(
+        "Email Google belum terverifikasi.",
+        401,
+        "GOOGLE_EMAIL_NOT_VERIFIED"
+      );
+    }
+
+    // VALIDASI DOMAIN EMAIL @stu.pnj.ac.id
+
+    const email = googleUser.email.trim().toLowerCase();
+
+    if (!isAllowedStudentEmail(email)) {
+      fail(
+        "Login Google hanya diperbolehkan menggunakan email @stu.pnj.ac.id.",
+        403,
+        "EMAIL_DOMAIN_NOT_ALLOWED"
+      );
+    }
+
+    // CARI AKUN MAHASISWA DI DATABASE
+
+    const [rows] = await db.query(
+      `SELECT
+         id,
+         name,
+         email,
+         nim,
+         phone,
+         class_name,
+         job_title,
+         avatar,
+         role
+       FROM db_mtc_users
+       WHERE LOWER(email) = LOWER(?)
+       LIMIT 1`,
+      [email]
     );
+
+    const u = rows[0];
+
+    if (!u) {
+      fail(
+        "Akun mahasiswa belum terdaftar di MeTIKcine. Silakan daftar terlebih dahulu.",
+        403,
+        "STUDENT_ACCOUNT_NOT_FOUND"
+      );
+    }
+
+    // PASTIKAN BUKAN AKUN ADMIN
+
+    if (u.role !== "mahasiswa") {
+      fail(
+        "Login Google hanya diperbolehkan untuk mahasiswa.",
+        403,
+        "GOOGLE_LOGIN_STUDENT_ONLY"
+      );
+    }
+
+    // BUAT JWT METIKCINE
+
+    const user = createUserData(u);
+    const token = createToken(user);
 
     res.json({
       data: {
@@ -233,10 +401,10 @@ router.post(
       errors.push("Format email tidak valid.");
     }
 
-    const dom = process.env.ALLOWED_EMAIL_DOMAIN;
-
-    if (dom && !f.email.endsWith("@" + dom.toLowerCase())) {
-      errors.push(`Gunakan email kampus (@${dom}).`);
+    if (!isAllowedStudentEmail(f.email)) {
+      errors.push(
+        `Gunakan email mahasiswa @${ALLOWED_EMAIL_DOMAIN}.`
+      );
     }
 
     if (!/^\d{8,12}$/.test(f.nim)) {
@@ -382,9 +550,7 @@ router.put(
         ? (req.body.class_name || "").trim() || null
         : undefined;
 
-    // --------------------------------------------------
     // VALIDASI NAMA
-    // --------------------------------------------------
 
     if (!name) {
       if (req.file) {
@@ -394,9 +560,7 @@ router.put(
       fail("Nama wajib diisi.");
     }
 
-    // --------------------------------------------------
     // VALIDASI EMAIL
-    // --------------------------------------------------
 
     if (!isValidEmail(email)) {
       if (req.file) {
@@ -406,9 +570,7 @@ router.put(
       fail("Format email tidak valid.");
     }
 
-    // --------------------------------------------------
     // VALIDASI NOMOR TELEPON
-    // --------------------------------------------------
 
     if (
       phone &&
@@ -421,9 +583,7 @@ router.put(
       fail("Format nomor telepon tidak valid.");
     }
 
-    // --------------------------------------------------
     // AMBIL DATA AKUN MILIK PENGGUNA YANG LOGIN
-    // --------------------------------------------------
 
     const [oldRows] = await db.query(
       `SELECT
@@ -455,9 +615,7 @@ router.put(
       );
     }
 
-    // --------------------------------------------------
     // CEK EMAIL DUPLIKAT
-    // --------------------------------------------------
 
     const [duplicateRows] = await db.query(
       `SELECT id
@@ -480,9 +638,7 @@ router.put(
       );
     }
 
-    // --------------------------------------------------
     // TENTUKAN DATA PROFIL
-    // --------------------------------------------------
 
     const avatarUrl = req.file
       ? `/uploads/avatars/${req.file.filename}`
@@ -493,9 +649,7 @@ router.put(
         ? newClassName
         : oldUser.class_name || null;
 
-    // --------------------------------------------------
-    // UPDATE PROFIL BERDASARKAN ID AKUN LOGIN
-    // --------------------------------------------------
+    // UPDATE PROFIL
 
     try {
       await db.query(
@@ -521,7 +675,6 @@ router.put(
       );
 
     } catch (error) {
-      // Hapus file baru jika update database gagal.
       if (req.file && fs.existsSync(req.file.path)) {
         fs.unlinkSync(req.file.path);
       }
@@ -529,9 +682,7 @@ router.put(
       throw error;
     }
 
-    // --------------------------------------------------
     // AMBIL DATA TERBARU DARI DATABASE
-    // --------------------------------------------------
 
     const [updatedRows] = await db.query(
       `SELECT
@@ -559,9 +710,7 @@ router.put(
       );
     }
 
-    // --------------------------------------------------
     // HAPUS FOTO LAMA JIKA FOTO BARU BERHASIL DISIMPAN
-    // --------------------------------------------------
 
     if (
       req.file &&
@@ -583,9 +732,7 @@ router.put(
       }
     }
 
-    // --------------------------------------------------
     // RESPONSE
-    // --------------------------------------------------
 
     res.json({
       data: {

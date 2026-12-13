@@ -1,24 +1,63 @@
+
 import api from './api';
 
 const authService = {
+  // LOGIN EMAIL / NIM DAN PASSWORD
   login: async (credentials) => {
     const payload = {
-      identifier: credentials.identifier || credentials.email || credentials.nim,
+      identifier:
+        credentials.identifier ||
+        credentials.email ||
+        credentials.nim,
       password: credentials.password,
     };
+
     const res = await api.post('/auth/login', payload);
     const body = res.data?.data || res.data;
+
     if (body?.token) {
       localStorage.setItem('token', body.token);
     }
+
     if (body?.user) {
       localStorage.setItem('user', JSON.stringify(body.user));
     }
+
     return body;
   },
-  register: (data) => api.post('/auth/register', data).then((res) => res.data),
-  getMe: () => api.get('/auth/me').then((res) => res.data?.data || res.data),
-  updateProfile: (data) => api.put('/auth/profile', data).then((res) => res.data),
+
+  // LOGIN GOOGLE
+  googleLogin: async (credential) => {
+    const res = await api.post('/auth/google-login', {
+      credential,
+    });
+
+    const body = res.data?.data || res.data;
+
+    if (body?.token) {
+      localStorage.setItem('token', body.token);
+    }
+
+    if (body?.user) {
+      localStorage.setItem('user', JSON.stringify(body.user));
+    }
+
+    return body;
+  },
+
+  // REGISTRASI
+  register: (data) =>
+    api.post('/auth/register', data).then((res) => res.data),
+
+  // AMBIL DATA USER LOGIN
+  getMe: () =>
+    api.get('/auth/me').then((res) => res.data?.data || res.data),
+
+  // UPDATE PROFIL
+  updateProfile: (data) =>
+    api.put('/auth/profile', data).then((res) => res.data),
+
+  // LOGOUT
   logout: () => {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
