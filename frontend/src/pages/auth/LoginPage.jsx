@@ -268,7 +268,7 @@ export default function LoginPage() {
           </div>
 
           <p className="mt-3 text-xs text-gray-500 text-center">
-            Khusus mahasiswa dengan email @mhsw.pnj.ac.id
+            Khusus mahasiswa dengan email @stu.pnj.ac.id
           </p>
         </div>
 
