@@ -3,13 +3,16 @@ const router = require("express").Router();
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const multer = require("multer");
-const path = require("path");
-const fs = require("fs");
 const { OAuth2Client } = require("google-auth-library");
 
 const db = require("../../db");
 const { wrap, fail } = require("../../lib/util");
 const { requireLogin } = require("../../middleware/auth");
+
+const {
+  uploadToStorage,
+  removeStorageFile,
+} = require("../../lib/upload");
 
 // ======================================================
 // GOOGLE OAUTH CLIENT
@@ -37,51 +40,12 @@ function isAllowedStudentEmail(email) {
 }
 
 // ======================================================
-// FOLDER UPLOAD FOTO PROFIL
-// ======================================================
-
-const avatarDir = path.join(
-  __dirname,
-  "..",
-  "..",
-  "public",
-  "uploads",
-  "avatars"
-);
-
-fs.mkdirSync(avatarDir, { recursive: true });
-
-// ======================================================
-// KONFIGURASI MULTER
+// KONFIGURASI UPLOAD FOTO PROFIL
+// Supabase Storage menggunakan memoryStorage
 // ======================================================
 
 const avatarUpload = multer({
-  storage: multer.diskStorage({
-    destination: (req, file, cb) => {
-      cb(null, avatarDir);
-    },
-
-    filename: (req, file, cb) => {
-      const ext = path.extname(file.originalname).toLowerCase();
-
-      const allowedExtensions = [
-        ".jpg",
-        ".jpeg",
-        ".png",
-        ".webp",
-        ".gif"
-      ];
-
-      if (!allowedExtensions.includes(ext)) {
-        return cb(new Error("Ekstensi foto tidak didukung."));
-      }
-
-      cb(
-        null,
-        `user-${req.user.id}-${Date.now()}${ext}`
-      );
-    },
-  }),
+  storage: multer.memoryStorage(),
 
   limits: {
     fileSize: 2 * 1024 * 1024,
@@ -92,14 +56,18 @@ const avatarUpload = multer({
       "image/jpeg",
       "image/png",
       "image/webp",
-      "image/gif"
+      "image/gif",
     ];
 
     if (allowedTypes.includes(file.mimetype)) {
-      cb(null, true);
-    } else {
-      cb(new Error("Format foto harus JPG, PNG, WEBP, atau GIF."));
+      return cb(null, true);
     }
+
+    cb(
+      new Error(
+        "Format foto harus JPG, PNG, WEBP, atau GIF."
+      )
+    );
   },
 });
 
@@ -277,8 +245,6 @@ router.post(
       );
     }
 
-    // VERIFIKASI TOKEN GOOGLE
-
     let ticket;
 
     try {
@@ -308,19 +274,15 @@ router.post(
       );
     }
 
-    // VALIDASI DOMAIN EMAIL @stu.pnj.ac.id
-
     const email = googleUser.email.trim().toLowerCase();
 
     if (!isAllowedStudentEmail(email)) {
       fail(
-        "Login Google hanya diperbolehkan menggunakan email @stu.pnj.ac.id.",
+        `Login Google hanya diperbolehkan menggunakan email @${ALLOWED_EMAIL_DOMAIN}.`,
         403,
         "EMAIL_DOMAIN_NOT_ALLOWED"
       );
     }
-
-    // CARI AKUN MAHASISWA DI DATABASE
 
     const [rows] = await db.query(
       `SELECT
@@ -349,8 +311,6 @@ router.post(
       );
     }
 
-    // PASTIKAN BUKAN AKUN ADMIN
-
     if (u.role !== "mahasiswa") {
       fail(
         "Login Google hanya diperbolehkan untuk mahasiswa.",
@@ -358,8 +318,6 @@ router.post(
         "GOOGLE_LOGIN_STUDENT_ONLY"
       );
     }
-
-    // BUAT JWT METIKCINE
 
     const user = createUserData(u);
     const token = createToken(user);
@@ -553,21 +511,25 @@ router.put(
     // VALIDASI NAMA
 
     if (!name) {
-      if (req.file) {
-        fs.unlinkSync(req.file.path);
-      }
-
       fail("Nama wajib diisi.");
     }
 
     // VALIDASI EMAIL
 
     if (!isValidEmail(email)) {
-      if (req.file) {
-        fs.unlinkSync(req.file.path);
-      }
+      fail(
+        "Format email tidak valid.",
+        400,
+        "VALIDATION_ERROR"
+      );
+    }
 
-      fail("Format email tidak valid.");
+    if (!isAllowedStudentEmail(email)) {
+      fail(
+        `Gunakan email mahasiswa @${ALLOWED_EMAIL_DOMAIN}.`,
+        400,
+        "EMAIL_DOMAIN_NOT_ALLOWED"
+      );
     }
 
     // VALIDASI NOMOR TELEPON
@@ -576,14 +538,10 @@ router.put(
       phone &&
       !/^[0-9+\-\s]{8,20}$/.test(phone)
     ) {
-      if (req.file) {
-        fs.unlinkSync(req.file.path);
-      }
-
       fail("Format nomor telepon tidak valid.");
     }
 
-    // AMBIL DATA AKUN MILIK PENGGUNA YANG LOGIN
+    // AMBIL DATA AKUN
 
     const [oldRows] = await db.query(
       `SELECT
@@ -604,10 +562,6 @@ router.put(
     const oldUser = oldRows[0];
 
     if (!oldUser) {
-      if (req.file) {
-        fs.unlinkSync(req.file.path);
-      }
-
       fail(
         "Data pengguna tidak ditemukan.",
         404,
@@ -627,10 +581,6 @@ router.put(
     );
 
     if (duplicateRows.length > 0) {
-      if (req.file) {
-        fs.unlinkSync(req.file.path);
-      }
-
       fail(
         "Email sudah digunakan oleh akun lain.",
         409,
@@ -640,18 +590,31 @@ router.put(
 
     // TENTUKAN DATA PROFIL
 
-    const avatarUrl = req.file
-      ? `/uploads/avatars/${req.file.filename}`
-      : oldUser.avatar || null;
-
     const className =
       newClassName !== undefined
         ? newClassName
         : oldUser.class_name || null;
 
-    // UPDATE PROFIL
+    let uploadedAvatar = null;
+    let databaseUpdated = false;
 
     try {
+      // UPLOAD FOTO BARU
+
+      if (req.file) {
+        uploadedAvatar = await uploadToStorage(
+          req.file,
+          "avatars"
+        );
+      }
+
+      const avatarUrl =
+        uploadedAvatar?.url ||
+        oldUser.avatar ||
+        null;
+
+      // UPDATE DATABASE
+
       await db.query(
         `UPDATE db_mtc_users
          SET
@@ -674,15 +637,16 @@ router.put(
         ]
       );
 
+      databaseUpdated = true;
     } catch (error) {
-      if (req.file && fs.existsSync(req.file.path)) {
-        fs.unlinkSync(req.file.path);
+      if (!databaseUpdated && uploadedAvatar?.path) {
+        await removeStorageFile(uploadedAvatar.path);
       }
 
       throw error;
     }
 
-    // AMBIL DATA TERBARU DARI DATABASE
+    // AMBIL DATA TERBARU
 
     const [updatedRows] = await db.query(
       `SELECT
@@ -710,26 +674,11 @@ router.put(
       );
     }
 
-    // HAPUS FOTO LAMA JIKA FOTO BARU BERHASIL DISIMPAN
+    // HAPUS FOTO LAMA JIKA FOTO BARU BERHASIL DISIMPAN.
+    // URL /uploads/ lama tidak akan dihapus oleh helper Storage.
 
-    if (
-      req.file &&
-      oldUser.avatar &&
-      oldUser.avatar.startsWith("/uploads/avatars/")
-    ) {
-      const oldFilename = path.basename(oldUser.avatar);
-
-      const oldFilePath = path.join(
-        avatarDir,
-        oldFilename
-      );
-
-      if (
-        fs.existsSync(oldFilePath) &&
-        oldFilePath !== req.file.path
-      ) {
-        fs.unlinkSync(oldFilePath);
-      }
+    if (uploadedAvatar && oldUser.avatar) {
+      await removeStorageFile(oldUser.avatar);
     }
 
     // RESPONSE
