@@ -25,26 +25,19 @@ if (!process.env.DATABASE_URL) {
 // PERSIAPAN FOLDER UPLOAD
 // ============================================================
 
-const publicUploadsDir = path.join(
-  __dirname,
-  'public',
-  'uploads'
-);
+const publicUploadsDir = path.join(__dirname, 'public', 'uploads');
+const rootUploadsDir = path.join(__dirname, 'uploads');
 
-const rootUploadsDir = path.join(
-  __dirname,
-  'uploads'
-);
+// Folder upload lokal hanya dibuat saat menjalankan backend di komputer.
+if (!process.env.VERCEL) {
+  fs.mkdirSync(path.join(publicUploadsDir, 'avatars'), {
+    recursive: true
+  });
 
-fs.mkdirSync(
-  path.join(publicUploadsDir, 'avatars'),
-  { recursive: true }
-);
-
-fs.mkdirSync(
-  path.join(rootUploadsDir, 'avatars'),
-  { recursive: true }
-);
+  fs.mkdirSync(path.join(rootUploadsDir, 'avatars'), {
+    recursive: true
+  });
+}
 
 // ============================================================
 // INISIALISASI EXPRESS
@@ -83,24 +76,20 @@ app.use(
 // ============================================================
 
 app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({
-  extended: true,
-  limit: '10mb'
-}));
+
+app.use(
+  express.urlencoded({
+    extended: true,
+    limit: '10mb'
+  })
+);
 
 // ============================================================
 // STATIC FILE UPLOAD
 // ============================================================
 
-app.use(
-  '/uploads',
-  express.static(publicUploadsDir)
-);
-
-app.use(
-  '/uploads',
-  express.static(rootUploadsDir)
-);
+app.use('/uploads', express.static(publicUploadsDir));
+app.use('/uploads', express.static(rootUploadsDir));
 
 // ============================================================
 // HEALTH CHECK
@@ -120,30 +109,16 @@ app.get('/api/v1/health', (req, res) => {
 // MEMUAT ROUTE API
 // ============================================================
 
-const apiDir = path.join(
-  __dirname,
-  'routes',
-  'api'
-);
+const apiDir = path.join(__dirname, 'routes', 'api');
 
 if (!fs.existsSync(apiDir)) {
-  console.error(
-    'Folder routes/api tidak ditemukan:',
-    apiDir
-  );
-
+  console.error('Folder routes/api tidak ditemukan:', apiDir);
   process.exit(1);
 }
 
-// Daftar route yang dimuat secara otomatis.
-// admin.js dimuat secara terpisah.
-
 const routeFiles = fs.readdirSync(apiDir)
   .filter((file) => {
-    return (
-      file.endsWith('.js') &&
-      file !== 'admin.js'
-    );
+    return file.endsWith('.js') && file !== 'admin.js';
   })
   .sort();
 
@@ -164,10 +139,9 @@ for (const file of routeFiles) {
 
     app.use('/api/v1', route);
 
-    console.log(`✓ Berhasil memuat: ${file}`);
-
+    console.log(`Berhasil memuat: ${file}`);
   } catch (error) {
-    console.error(`✗ Gagal memuat route: ${file}`);
+    console.error(`Gagal memuat route: ${file}`);
     console.error(error);
 
     process.exit(1);
@@ -179,10 +153,7 @@ for (const file of routeFiles) {
 // ============================================================
 
 try {
-  const adminPath = path.join(
-    apiDir,
-    'admin.js'
-  );
+  const adminPath = path.join(apiDir, 'admin.js');
 
   if (fs.existsSync(adminPath)) {
     const adminRoute = require(adminPath);
@@ -195,14 +166,12 @@ try {
 
     app.use('/api/v1/admin', adminRoute);
 
-    console.log('✓ Berhasil memuat: admin.js');
-
+    console.log('Berhasil memuat: admin.js');
   } else {
-    console.log('! admin.js tidak ditemukan, dilewati.');
+    console.log('admin.js tidak ditemukan, dilewati.');
   }
-
 } catch (error) {
-  console.error('✗ Gagal memuat route admin.js');
+  console.error('Gagal memuat route admin.js');
   console.error(error);
 
   process.exit(1);
@@ -215,6 +184,8 @@ console.log('================================\n');
 // ============================================================
 
 app.use((req, res) => {
+  console.warn('ENDPOINT NOT FOUND:', req.method, req.originalUrl);
+
   res.status(404).json({
     error: {
       code: 'NOT_FOUND',
@@ -228,6 +199,23 @@ app.use((req, res) => {
 // ============================================================
 
 app.use((err, req, res, next) => {
+  // Logging detail untuk debugging
+  console.error('\n========== DETAIL SERVER ERROR ==========');
+  console.error('TIME:', new Date().toISOString());
+  console.error('METHOD:', req.method);
+  console.error('URL:', req.originalUrl);
+  console.error('MESSAGE:', err.message);
+  console.error('NAME:', err.name);
+  console.error('CODE:', err.code);
+  console.error('STATUS:', err.status);
+  console.error('DETAIL:', err.detail);
+  console.error('HINT:', err.hint);
+  console.error('TABLE:', err.table);
+  console.error('COLUMN:', err.column);
+  console.error('CONSTRAINT:', err.constraint);
+  console.error('STACK:', err.stack);
+  console.error('==========================================\n');
+
   // JSON tidak valid
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({
@@ -248,7 +236,17 @@ app.use((err, req, res, next) => {
     });
   }
 
-  // Error aplikasi yang dibuat oleh helper fail()
+  // Error upload Multer
+  if (err.code === 'LIMIT_FILE_SIZE') {
+    return res.status(400).json({
+      error: {
+        code: 'UPLOAD_ERROR',
+        message: 'Ukuran gambar terlalu besar.'
+      }
+    });
+  }
+
+  // Error aplikasi dari helper fail()
   if (err.user) {
     return res.status(err.status || 400).json({
       error: {
@@ -262,9 +260,7 @@ app.use((err, req, res, next) => {
   }
 
   // Error server lainnya
-  console.error('SERVER ERROR:', err);
-
-  res.status(500).json({
+  return res.status(500).json({
     error: {
       code: 'SERVER_ERROR',
       message: 'Terjadi kesalahan pada server.'
@@ -294,11 +290,11 @@ const server = app.listen(PORT, () => {
 // ============================================================
 
 process.on('unhandledRejection', (reason) => {
-  console.error('UNHANDLED REJECTION:', reason);
+  console.error('\nUNHANDLED REJECTION:', reason);
 });
 
 process.on('uncaughtException', (error) => {
-  console.error('UNCAUGHT EXCEPTION:', error);
+  console.error('\nUNCAUGHT EXCEPTION:', error);
 
   server.close(() => {
     process.exit(1);
