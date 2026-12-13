@@ -1,6 +1,7 @@
 
 const router = require("express").Router();
 const bcrypt = require("bcryptjs");
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const multer = require("multer");
 const { OAuth2Client } = require("google-auth-library");
@@ -9,18 +10,13 @@ const db = require("../../db");
 const { wrap, fail } = require("../../lib/util");
 const { requireLogin } = require("../../middleware/auth");
 
-const {
-  uploadToStorage,
-  removeStorageFile,
-} = require("../../lib/upload");
+const { uploadToStorage, removeStorageFile } = require("../../lib/upload");
 
 // ======================================================
 // GOOGLE OAUTH CLIENT
 // ======================================================
 
-const googleClient = new OAuth2Client(
-  process.env.GOOGLE_CLIENT_ID
-);
+const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 // ======================================================
 // KONFIGURASI DOMAIN EMAIL MAHASISWA
@@ -41,7 +37,6 @@ function isAllowedStudentEmail(email) {
 
 // ======================================================
 // KONFIGURASI UPLOAD FOTO PROFIL
-// Supabase Storage menggunakan memoryStorage
 // ======================================================
 
 const avatarUpload = multer({
@@ -63,11 +58,7 @@ const avatarUpload = multer({
       return cb(null, true);
     }
 
-    cb(
-      new Error(
-        "Format foto harus JPG, PNG, WEBP, atau GIF."
-      )
-    );
+    cb(new Error("Format foto harus JPG, PNG, WEBP, atau GIF."));
   },
 });
 
@@ -106,11 +97,9 @@ function createToken(user) {
     throw new Error("JWT_SECRET belum dikonfigurasi.");
   }
 
-  return jwt.sign(
-    user,
-    process.env.JWT_SECRET,
-    { expiresIn: "8h" }
-  );
+  return jwt.sign(user, process.env.JWT_SECRET, {
+    expiresIn: "8h",
+  });
 }
 
 // ======================================================
@@ -140,11 +129,7 @@ router.post(
     const pw = req.body.password || "";
 
     if (!id || !pw) {
-      fail(
-        "Email/NIM dan kata sandi wajib diisi.",
-        400,
-        "VALIDATION_ERROR"
-      );
+      fail("Email/NIM dan kata sandi wajib diisi.", 400, "VALIDATION_ERROR");
     }
 
     const [rows] = await db.query(
@@ -156,7 +141,7 @@ router.post(
        FROM db_mtc_users
        WHERE email = ? OR nim = ?
        LIMIT 1`,
-      [id, id]
+      [id, id],
     );
 
     const u = rows[0];
@@ -165,7 +150,7 @@ router.post(
       fail(
         "Terlalu banyak percobaan gagal. Coba lagi dalam 15 menit.",
         423,
-        "ACCOUNT_LOCKED"
+        "ACCOUNT_LOCKED",
       );
     }
 
@@ -179,23 +164,19 @@ router.post(
              SET failed_attempts = 0,
                  locked_until = NOW() + INTERVAL '15 minutes'
              WHERE id = ?`,
-            [u.id]
+            [u.id],
           );
         } else {
           await db.query(
             `UPDATE db_mtc_users
              SET failed_attempts = ?
              WHERE id = ?`,
-            [attempts, u.id]
+            [attempts, u.id],
           );
         }
       }
 
-      fail(
-        "Email/NIM atau kata sandi salah.",
-        401,
-        "INVALID_CREDENTIALS"
-      );
+      fail("Email/NIM atau kata sandi salah.", 401, "INVALID_CREDENTIALS");
     }
 
     await db.query(
@@ -203,7 +184,7 @@ router.post(
        SET failed_attempts = 0,
            locked_until = NULL
        WHERE id = ?`,
-      [u.id]
+      [u.id],
     );
 
     const user = createUserData(u);
@@ -215,13 +196,12 @@ router.post(
         user,
       },
     });
-  })
+  }),
 );
 
 // ======================================================
 // POST /api/v1/auth/google-login
 // LOGIN GOOGLE KHUSUS MAHASISWA PNJ
-// DOMAIN: @stu.pnj.ac.id
 // ======================================================
 
 router.post(
@@ -233,7 +213,7 @@ router.post(
       fail(
         "Credential Google tidak ditemukan.",
         400,
-        "GOOGLE_CREDENTIAL_REQUIRED"
+        "GOOGLE_CREDENTIAL_REQUIRED",
       );
     }
 
@@ -241,7 +221,7 @@ router.post(
       fail(
         "Konfigurasi Google Login belum tersedia di server.",
         500,
-        "GOOGLE_CONFIG_ERROR"
+        "GOOGLE_CONFIG_ERROR",
       );
     }
 
@@ -256,7 +236,7 @@ router.post(
       fail(
         "Verifikasi akun Google gagal. Silakan coba lagi.",
         401,
-        "GOOGLE_VERIFICATION_FAILED"
+        "GOOGLE_VERIFICATION_FAILED",
       );
     }
 
@@ -270,17 +250,23 @@ router.post(
       fail(
         "Email Google belum terverifikasi.",
         401,
-        "GOOGLE_EMAIL_NOT_VERIFIED"
+        "GOOGLE_EMAIL_NOT_VERIFIED",
       );
     }
 
     const email = googleUser.email.trim().toLowerCase();
 
+    console.log("[GOOGLE LOGIN DEBUG]", {
+      email: googleUser.email,
+      email_verified: googleUser.email_verified,
+      allowed_domain: ALLOWED_EMAIL_DOMAIN,
+    });
+
     if (!isAllowedStudentEmail(email)) {
       fail(
         `Login Google hanya diperbolehkan menggunakan email @${ALLOWED_EMAIL_DOMAIN}.`,
         403,
-        "EMAIL_DOMAIN_NOT_ALLOWED"
+        "EMAIL_DOMAIN_NOT_ALLOWED",
       );
     }
 
@@ -298,7 +284,7 @@ router.post(
        FROM db_mtc_users
        WHERE LOWER(email) = LOWER(?)
        LIMIT 1`,
-      [email]
+      [email],
     );
 
     const u = rows[0];
@@ -307,7 +293,7 @@ router.post(
       fail(
         "Akun mahasiswa belum terdaftar di MeTIKcine. Silakan daftar terlebih dahulu.",
         403,
-        "STUDENT_ACCOUNT_NOT_FOUND"
+        "STUDENT_ACCOUNT_NOT_FOUND",
       );
     }
 
@@ -315,7 +301,7 @@ router.post(
       fail(
         "Login Google hanya diperbolehkan untuk mahasiswa.",
         403,
-        "GOOGLE_LOGIN_STUDENT_ONLY"
+        "GOOGLE_LOGIN_STUDENT_ONLY",
       );
     }
 
@@ -328,12 +314,206 @@ router.post(
         user,
       },
     });
-  })
+  }),
+);
+
+// ======================================================
+// POST /api/v1/auth/google-register
+// REGISTRASI MAHASISWA MENGGUNAKAN GOOGLE
+// ======================================================
+
+router.post(
+  "/auth/google-register",
+  wrap(async (req, res) => {
+    const credential = req.body?.credential;
+    const nim = String(req.body?.nim || "").trim();
+    const phone = String(req.body?.phone || "").trim();
+
+    if (!credential) {
+      fail(
+        "Credential Google tidak ditemukan.",
+        400,
+        "GOOGLE_CREDENTIAL_REQUIRED",
+      );
+    }
+
+    if (!process.env.GOOGLE_CLIENT_ID) {
+      fail(
+        "Konfigurasi Google belum tersedia di server.",
+        500,
+        "GOOGLE_CONFIG_ERROR",
+      );
+    }
+
+    // VERIFIKASI TOKEN GOOGLE
+    let ticket;
+
+    try {
+      ticket = await googleClient.verifyIdToken({
+        idToken: credential,
+        audience: process.env.GOOGLE_CLIENT_ID,
+      });
+    } catch (error) {
+      fail(
+        "Verifikasi akun Google gagal. Silakan coba lagi.",
+        401,
+        "GOOGLE_VERIFICATION_FAILED",
+      );
+    }
+
+    const googleUser = ticket.getPayload();
+
+    if (
+      !googleUser ||
+      !googleUser.email ||
+      googleUser.email_verified !== true
+    ) {
+      fail(
+        "Email Google belum terverifikasi.",
+        401,
+        "GOOGLE_EMAIL_NOT_VERIFIED",
+      );
+    }
+
+    const email = String(googleUser.email).trim().toLowerCase();
+    const name = String(googleUser.name || "").trim();
+
+    // VALIDASI DOMAIN EMAIL
+    if (!isAllowedStudentEmail(email)) {
+      fail(
+        `Registrasi hanya diperbolehkan menggunakan email @${ALLOWED_EMAIL_DOMAIN}.`,
+        403,
+        "EMAIL_DOMAIN_NOT_ALLOWED",
+      );
+    }
+
+    // VALIDASI NAMA
+    if (!name) {
+      fail(
+        "Nama akun Google tidak ditemukan.",
+        400,
+        "GOOGLE_NAME_REQUIRED",
+      );
+    }
+
+    // VALIDASI NIM
+    if (!/^\d{8,12}$/.test(nim)) {
+      fail(
+        "NIM harus berupa angka 8 sampai 12 digit.",
+        400,
+        "INVALID_NIM",
+      );
+    }
+
+    // VALIDASI NOMOR TELEPON
+    if (phone && !/^[0-9+\-\s]{8,20}$/.test(phone)) {
+      fail(
+        "Format nomor telepon tidak valid.",
+        400,
+        "INVALID_PHONE",
+      );
+    }
+
+    // CEK EMAIL ATAU NIM DUPLIKAT
+    const [duplicateRows] = await db.query(
+      `SELECT id, email, nim
+       FROM db_mtc_users
+       WHERE LOWER(email) = LOWER(?) OR nim = ?
+       LIMIT 1`,
+      [email, nim],
+    );
+
+    if (duplicateRows.length > 0) {
+      const existing = duplicateRows[0];
+
+      if (
+        String(existing.email || "").trim().toLowerCase() === email
+      ) {
+        fail(
+          "Email ini sudah terdaftar. Silakan login menggunakan akun tersebut.",
+          409,
+          "EMAIL_ALREADY_EXISTS",
+        );
+      }
+
+      fail(
+        "NIM ini sudah terdaftar. Silakan hubungi admin jika membutuhkan bantuan.",
+        409,
+        "NIM_ALREADY_EXISTS",
+      );
+    }
+
+    // BUAT PASSWORD ACAK
+    const randomPassword = crypto.randomBytes(32).toString("hex");
+    const passwordHash = await bcrypt.hash(randomPassword, 10);
+
+    // SIMPAN AKUN BARU
+    await db.query(
+      `INSERT INTO db_mtc_users
+       (
+         name,
+         email,
+         nim,
+         phone,
+         password_hash,
+         role
+       )
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        name,
+        email,
+        nim,
+        phone || null,
+        passwordHash,
+        "mahasiswa",
+      ],
+    );
+
+    // AMBIL DATA USER BARU
+    const [newUserRows] = await db.query(
+      `SELECT
+         id,
+         name,
+         email,
+         nim,
+         phone,
+         class_name,
+         job_title,
+         avatar,
+         role
+       FROM db_mtc_users
+       WHERE LOWER(email) = LOWER(?)
+       LIMIT 1`,
+      [email],
+    );
+
+    const newUser = newUserRows[0];
+
+    if (!newUser) {
+      fail(
+        "Akun berhasil dibuat tetapi data pengguna gagal diambil.",
+        500,
+        "USER_CREATION_ERROR",
+      );
+    }
+
+    // BUAT TOKEN LOGIN OTOMATIS
+    const user = createUserData(newUser);
+    const token = createToken(user);
+
+    res.status(201).json({
+      data: {
+        message: "Registrasi Google berhasil.",
+        token,
+        user,
+      },
+    });
+  }),
 );
 
 // ======================================================
 // POST /api/v1/auth/register
-// REGISTRASI MAHASISWA
+// REGISTRASI MAHASISWA MANUAL
 // ======================================================
 
 router.post(
@@ -360,19 +540,14 @@ router.post(
     }
 
     if (!isAllowedStudentEmail(f.email)) {
-      errors.push(
-        `Gunakan email mahasiswa @${ALLOWED_EMAIL_DOMAIN}.`
-      );
+      errors.push(`Gunakan email mahasiswa @${ALLOWED_EMAIL_DOMAIN}.`);
     }
 
     if (!/^\d{8,12}$/.test(f.nim)) {
       errors.push("NIM harus berupa angka 8 sampai 12 digit.");
     }
 
-    if (
-      f.phone &&
-      !/^[0-9+\-\s]{8,20}$/.test(f.phone)
-    ) {
+    if (f.phone && !/^[0-9+\-\s]{8,20}$/.test(f.phone)) {
       errors.push("Format nomor telepon tidak valid.");
     }
 
@@ -394,15 +569,11 @@ router.post(
       `SELECT id
        FROM db_mtc_users
        WHERE email = ? OR nim = ?`,
-      [f.email, f.nim]
+      [f.email, f.nim],
     );
 
     if (dup.length) {
-      fail(
-        "Email atau NIM sudah terdaftar.",
-        409,
-        "CONFLICT"
-      );
+      fail("Email atau NIM sudah terdaftar.", 409, "CONFLICT");
     }
 
     const hash = await bcrypt.hash(pw, 10);
@@ -418,14 +589,7 @@ router.post(
          role
        )
        VALUES (?, ?, ?, ?, ?, ?)`,
-      [
-        f.name,
-        f.email,
-        f.nim,
-        f.phone || null,
-        hash,
-        requestedRole,
-      ]
+      [f.name, f.email, f.nim, f.phone || null, hash, requestedRole],
     );
 
     res.status(201).json({
@@ -433,7 +597,7 @@ router.post(
         message: "Akun mahasiswa berhasil dibuat. Silakan masuk.",
       },
     });
-  })
+  }),
 );
 
 // ======================================================
@@ -458,23 +622,19 @@ router.get(
         role
        FROM db_mtc_users
        WHERE id = ?`,
-      [req.user.id]
+      [req.user.id],
     );
 
     const me = rows[0];
 
     if (!me) {
-      fail(
-        "Data pengguna tidak ditemukan.",
-        404,
-        "NOT_FOUND"
-      );
+      fail("Data pengguna tidak ditemukan.", 404, "NOT_FOUND");
     }
 
     res.json({
       data: me,
     });
-  })
+  }),
 );
 
 // ======================================================
@@ -490,18 +650,11 @@ router.put(
     const userId = req.user.id;
 
     const name = (req.body.name || "").trim();
-
-    const email = (req.body.email || "")
-      .trim()
-      .toLowerCase();
-
+    const email = (req.body.email || "").trim().toLowerCase();
     const phone = (req.body.phone || "").trim() || null;
 
-    const job_title = (
-      req.body.job_title ??
-      req.body.jabatan ??
-      ""
-    ).trim() || null;
+    const job_title =
+      (req.body.job_title ?? req.body.jabatan ?? "").trim() || null;
 
     const newClassName =
       req.body.class_name !== undefined
@@ -509,40 +662,29 @@ router.put(
         : undefined;
 
     // VALIDASI NAMA
-
     if (!name) {
       fail("Nama wajib diisi.");
     }
 
     // VALIDASI EMAIL
-
     if (!isValidEmail(email)) {
-      fail(
-        "Format email tidak valid.",
-        400,
-        "VALIDATION_ERROR"
-      );
+      fail("Format email tidak valid.", 400, "VALIDATION_ERROR");
     }
 
     if (!isAllowedStudentEmail(email)) {
       fail(
         `Gunakan email mahasiswa @${ALLOWED_EMAIL_DOMAIN}.`,
         400,
-        "EMAIL_DOMAIN_NOT_ALLOWED"
+        "EMAIL_DOMAIN_NOT_ALLOWED",
       );
     }
 
     // VALIDASI NOMOR TELEPON
-
-    if (
-      phone &&
-      !/^[0-9+\-\s]{8,20}$/.test(phone)
-    ) {
+    if (phone && !/^[0-9+\-\s]{8,20}$/.test(phone)) {
       fail("Format nomor telepon tidak valid.");
     }
 
     // AMBIL DATA AKUN
-
     const [oldRows] = await db.query(
       `SELECT
          id,
@@ -556,40 +698,34 @@ router.put(
        FROM db_mtc_users
        WHERE id = ?
        LIMIT 1`,
-      [userId]
+      [userId],
     );
 
     const oldUser = oldRows[0];
 
     if (!oldUser) {
-      fail(
-        "Data pengguna tidak ditemukan.",
-        404,
-        "NOT_FOUND"
-      );
+      fail("Data pengguna tidak ditemukan.", 404, "NOT_FOUND");
     }
 
     // CEK EMAIL DUPLIKAT
-
     const [duplicateRows] = await db.query(
       `SELECT id
        FROM db_mtc_users
        WHERE LOWER(email) = LOWER(?)
          AND id <> ?
        LIMIT 1`,
-      [email, userId]
+      [email, userId],
     );
 
     if (duplicateRows.length > 0) {
       fail(
         "Email sudah digunakan oleh akun lain.",
         409,
-        "EMAIL_ALREADY_EXISTS"
+        "EMAIL_ALREADY_EXISTS",
       );
     }
 
     // TENTUKAN DATA PROFIL
-
     const className =
       newClassName !== undefined
         ? newClassName
@@ -600,21 +736,13 @@ router.put(
 
     try {
       // UPLOAD FOTO BARU
-
       if (req.file) {
-        uploadedAvatar = await uploadToStorage(
-          req.file,
-          "avatars"
-        );
+        uploadedAvatar = await uploadToStorage(req.file, "avatars");
       }
 
-      const avatarUrl =
-        uploadedAvatar?.url ||
-        oldUser.avatar ||
-        null;
+      const avatarUrl = uploadedAvatar?.url || oldUser.avatar || null;
 
       // UPDATE DATABASE
-
       await db.query(
         `UPDATE db_mtc_users
          SET
@@ -626,15 +754,7 @@ router.put(
            avatar = ?,
            updated_at = NOW()
          WHERE id = ?`,
-        [
-          name,
-          email,
-          phone,
-          className,
-          job_title,
-          avatarUrl,
-          userId,
-        ]
+        [name, email, phone, className, job_title, avatarUrl, userId],
       );
 
       databaseUpdated = true;
@@ -647,7 +767,6 @@ router.put(
     }
 
     // AMBIL DATA TERBARU
-
     const [updatedRows] = await db.query(
       `SELECT
          id,
@@ -661,7 +780,7 @@ router.put(
          role
        FROM db_mtc_users
        WHERE id = ?`,
-      [userId]
+      [userId],
     );
 
     const updatedUser = updatedRows[0];
@@ -670,26 +789,23 @@ router.put(
       fail(
         "Gagal mengambil data profil terbaru.",
         500,
-        "PROFILE_UPDATE_ERROR"
+        "PROFILE_UPDATE_ERROR",
       );
     }
 
-    // HAPUS FOTO LAMA JIKA FOTO BARU BERHASIL DISIMPAN.
-    // URL /uploads/ lama tidak akan dihapus oleh helper Storage.
-
+    // HAPUS FOTO LAMA JIKA FOTO BARU BERHASIL DISIMPAN
     if (uploadedAvatar && oldUser.avatar) {
       await removeStorageFile(oldUser.avatar);
     }
 
     // RESPONSE
-
     res.json({
       data: {
         message: "Profil berhasil diperbarui.",
         user: updatedUser,
       },
     });
-  })
+  }),
 );
 
 module.exports = router;

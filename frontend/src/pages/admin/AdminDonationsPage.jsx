@@ -1,7 +1,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import donasiService from '../../services/donasiService';
-import { API_ORIGIN } from '../../services/api';
 
 // Foto bawaan jika donasi tidak menyertakan foto.
 import betadineImg from '../../assets/betadine.jpg';
@@ -55,30 +54,6 @@ function getLocalMedicineImage(name = '') {
   return null;
 }
 
-// Mengubah URL relatif backend menjadi URL lengkap.
-function getImageUrl(url) {
-  if (!url) return null;
-
-  if (/^(https?:\/\/|blob:|data:)/i.test(url)) {
-    return url;
-  }
-
-  const origin = API_ORIGIN.replace(/\/+$/, '');
-  const imagePath = url.startsWith('/') ? url : `/${url}`;
-
-  return `${origin}${imagePath}`;
-}
-
-// Backend saat ini menyimpan lokasi foto di condition_desc:
-// "Kondisi baik / layak pakai (Foto: /uploads/nama-file.jpg)"
-function getPhotoFromDescription(description = '') {
-  const match = String(description).match(
-    /\(Foto:\s*(\/uploads\/[^)\s]+)\)/i
-  );
-
-  return match ? match[1] : null;
-}
-
 function getErrorMessage(error, fallback) {
   return (
     error.response?.data?.error?.message ||
@@ -101,14 +76,15 @@ function mapDonation(item) {
     item.description ||
     '';
 
-  const photoPath =
+  const photoUrl =
     item.foto_url ||
     item.image_url ||
     item.image ||
-    getPhotoFromDescription(description);
+    null;
 
   return {
     id: item.id,
+
     nama:
       item.user_name ||
       item.user?.name ||
@@ -136,14 +112,16 @@ function mapDonation(item) {
       '-',
 
     jenisKondisi:
-      item.condition_type === 'sisa' ? 'Sisa pemakaian' : 'Baru',
+      item.condition_type === 'sisa'
+        ? 'Sisa pemakaian'
+        : 'Baru',
 
     keterangan: description,
 
     status: item.status || 'menunggu',
 
     foto:
-      getImageUrl(photoPath) ||
+      photoUrl ||
       getLocalMedicineImage(medicineName),
 
     adminNote: item.admin_note || '',
@@ -171,6 +149,10 @@ export default function AdminDonationsPage() {
 
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+
+  // =====================================================
+  // AMBIL DATA DONASI
+  // =====================================================
 
   const fetchDonations = useCallback(async () => {
     setLoading(true);
@@ -212,11 +194,14 @@ export default function AdminDonationsPage() {
     fetchDonations();
   }, [fetchDonations]);
 
+  // =====================================================
+  // SETUJUI / TOLAK DONASI
+  // =====================================================
+
   const handleDonationDecision = async (decision) => {
     if (!selectedDonation || processing) return;
 
     const donation = selectedDonation;
-
     const isApprove = decision === 'approve';
 
     const confirmation = window.confirm(
@@ -233,8 +218,8 @@ export default function AdminDonationsPage() {
 
     try {
       if (isApprove) {
-        // Backend menerima action: terima.
-        // medicine_id 'baru' berarti membuat obat baru.
+        // Backend menerima medicine_id 'baru'
+        // untuk mencari atau membuat obat baru.
         await donasiService.verify(
           donation.id,
           'baru',
@@ -246,8 +231,8 @@ export default function AdminDonationsPage() {
           'Donasi berhasil diterima. Obat baru telah ditambahkan ke daftar obat.'
         );
       } else {
-        // Backend menerima action: tolak.
         await donasiService.reject(donation.id, '');
+
         setSuccess('Donasi berhasil ditolak.');
       }
 
@@ -265,6 +250,10 @@ export default function AdminDonationsPage() {
       setProcessing(false);
     }
   };
+
+  // =====================================================
+  // PENCARIAN
+  // =====================================================
 
   const filteredDonations = useMemo(() => {
     const keyword = searchQuery.trim().toLowerCase();
@@ -287,8 +276,16 @@ export default function AdminDonationsPage() {
     (item) => item.status === 'menunggu'
   ).length;
 
+  // =====================================================
+  // DETAIL DONASI
+  // =====================================================
+
   if (selectedDonation) {
     const detailFoto = selectedDonation.foto;
+
+    const fallbackDetailFoto = getLocalMedicineImage(
+      selectedDonation.obat
+    );
 
     return (
       <div
@@ -334,7 +331,15 @@ export default function AdminDonationsPage() {
                   alt={selectedDonation.obat}
                   className="h-full w-full object-contain p-2"
                   onError={(event) => {
-                    event.currentTarget.style.display = 'none';
+                    if (
+                      fallbackDetailFoto &&
+                      event.currentTarget.src !== fallbackDetailFoto
+                    ) {
+                      event.currentTarget.onerror = null;
+                      event.currentTarget.src = fallbackDetailFoto;
+                    } else {
+                      event.currentTarget.style.display = 'none';
+                    }
                   }}
                 />
               ) : (
@@ -415,10 +420,9 @@ export default function AdminDonationsPage() {
             <label className="mb-2 block font-bold">
               Keterangan
             </label>
+
             <div className="min-h-20 rounded-xl bg-gray-100 p-4">
-              {selectedDonation.keterangan
-                .replace(/\(Foto:\s*\/uploads\/[^)\s]+\)/i, '')
-                .trim() || '-'}
+              {selectedDonation.keterangan?.trim() || '-'}
             </div>
           </div>
 
@@ -427,6 +431,7 @@ export default function AdminDonationsPage() {
               <label className="mb-2 block font-bold">
                 Catatan Admin
               </label>
+
               <div className="rounded-xl bg-gray-100 p-4">
                 {selectedDonation.adminNote}
               </div>
@@ -458,6 +463,10 @@ export default function AdminDonationsPage() {
       </div>
     );
   }
+
+  // =====================================================
+  // DAFTAR DONASI
+  // =====================================================
 
   return (
     <div
@@ -517,79 +526,85 @@ export default function AdminDonationsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredDonations.map((item) => (
-            <div
-              key={item.id}
-              className="overflow-hidden rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
-            >
-              <div className="mb-4 flex h-44 items-center justify-center overflow-hidden rounded-lg bg-gray-50">
-                {item.foto ? (
-                  <img
-                    src={item.foto}
-                    alt={item.obat}
-                    className="h-full w-full object-contain p-3"
-                    onError={(event) => {
-                      const fallback = getLocalMedicineImage(item.obat);
+          {filteredDonations.map((item) => {
+            const fallbackImage = getLocalMedicineImage(item.obat);
 
-                      if (fallback) {
-                        event.currentTarget.src = fallback;
-                      } else {
-                        event.currentTarget.style.display = 'none';
-                      }
-                    }}
-                  />
-                ) : (
-                  <span className="text-sm text-gray-400">
-                    Tidak ada foto
-                  </span>
-                )}
-              </div>
-
-              <h2 className="text-lg font-bold text-black">
-                {item.obat}
-              </h2>
-
-              <p className="mt-1 text-sm text-gray-600">
-                {item.nama}
-              </p>
-
-              <p className="text-sm text-gray-500">
-                NIM: {item.nim}
-              </p>
-
-              <p className="mt-2 text-sm text-gray-600">
-                Jumlah: <strong>{item.jumlah}</strong>
-              </p>
-
-              <div className="mt-3">
-                <span
-                  className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${
-                    item.status === 'menunggu'
-                      ? 'bg-yellow-100 text-yellow-700'
-                      : item.status === 'diterima'
-                        ? 'bg-green-100 text-green-700'
-                        : item.status === 'ditolak'
-                          ? 'bg-red-100 text-red-700'
-                          : 'bg-gray-100 text-gray-700'
-                  }`}
-                >
-                  {formatStatus(item.status)}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedDonation(item);
-                  setError('');
-                  setSuccess('');
-                }}
-                className="mt-5 w-full rounded-lg bg-blue-600 py-2.5 font-bold text-white hover:bg-blue-700"
+            return (
+              <div
+                key={item.id}
+                className="overflow-hidden rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
               >
-                Detail Donasi
-              </button>
-            </div>
-          ))}
+                <div className="mb-4 flex h-44 items-center justify-center overflow-hidden rounded-lg bg-gray-50">
+                  {item.foto ? (
+                    <img
+                      src={item.foto}
+                      alt={item.obat}
+                      className="h-full w-full object-contain p-3"
+                      onError={(event) => {
+                        if (
+                          fallbackImage &&
+                          event.currentTarget.src !== fallbackImage
+                        ) {
+                          event.currentTarget.onerror = null;
+                          event.currentTarget.src = fallbackImage;
+                        } else {
+                          event.currentTarget.style.display = 'none';
+                        }
+                      }}
+                    />
+                  ) : (
+                    <span className="text-sm text-gray-400">
+                      Tidak ada foto
+                    </span>
+                  )}
+                </div>
+
+                <h2 className="text-lg font-bold text-black">
+                  {item.obat}
+                </h2>
+
+                <p className="mt-1 text-sm text-gray-600">
+                  {item.nama}
+                </p>
+
+                <p className="text-sm text-gray-500">
+                  NIM: {item.nim}
+                </p>
+
+                <p className="mt-2 text-sm text-gray-600">
+                  Jumlah: <strong>{item.jumlah}</strong>
+                </p>
+
+                <div className="mt-3">
+                  <span
+                    className={`inline-block rounded-full px-3 py-1 text-xs font-bold ${
+                      item.status === 'menunggu'
+                        ? 'bg-yellow-100 text-yellow-700'
+                        : item.status === 'diterima'
+                          ? 'bg-green-100 text-green-700'
+                          : item.status === 'ditolak'
+                            ? 'bg-red-100 text-red-700'
+                            : 'bg-gray-100 text-gray-700'
+                    }`}
+                  >
+                    {formatStatus(item.status)}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDonation(item);
+                    setError('');
+                    setSuccess('');
+                  }}
+                  className="mt-5 w-full rounded-lg bg-blue-600 py-2.5 font-bold text-white hover:bg-blue-700"
+                >
+                  Detail Donasi
+                </button>
+              </div>
+            );
+          })}
         </div>
       )}
     </div>

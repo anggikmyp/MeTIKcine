@@ -5,12 +5,10 @@ import { useAuth } from '../context/AuthContext';
 import whatsappIcon from '../assets/wa.png';
 import igIcon from '../assets/ig.png';
 import phoneIcon from '../assets/telephone.png';
-import womanAvatar from '../assets/woman.png';
-import bebekAvatar from '../assets/fotobebek.jpg';
 import { API_ORIGIN } from '../services/api';
 
 const resolveAvatarUrl = (avatar) => {
-  if (!avatar) return null;
+  if (!avatar || typeof avatar !== 'string') return null;
 
   if (
     avatar.startsWith('http://') ||
@@ -23,11 +21,26 @@ const resolveAvatarUrl = (avatar) => {
   return `${API_ORIGIN}${avatar.startsWith('/') ? '' : '/'}${avatar}`;
 };
 
+// Ikon profil ketika pengguna belum mengunggah foto.
+const EmptyAvatar = ({ className = 'h-6 w-6' }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    className={className}
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    aria-hidden="true"
+  >
+    <path d="M12 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0 2c-4.42 0-8 2.24-8 5v2h16v-2c0-2.76-3.58-5-8-5Z" />
+  </svg>
+);
+
 export default function MainLayout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+
+  const avatarUrl = resolveAvatarUrl(user?.avatar || user?.photo);
 
   const handleLogout = () => {
     setProfileMenuOpen(false);
@@ -144,14 +157,18 @@ export default function MainLayout() {
                 </div>
 
                 <div className="h-10 w-10 rounded-full bg-white/20 border border-white/40 flex items-center justify-center overflow-hidden shrink-0">
-                  <img
-                    src={resolveAvatarUrl(user?.avatar || user?.photo) || womanAvatar}
-                    alt={displayName}
-                    className="h-full w-full object-cover"
-                    onError={(e) => {
-                      e.currentTarget.src = womanAvatar;
-                    }}
-                  />
+                  {avatarUrl ? (
+                    <img
+                      src={avatarUrl}
+                      alt={displayName}
+                      className="h-full w-full object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = 'none';
+                      }}
+                    />
+                  ) : (
+                    <EmptyAvatar className="h-6 w-6 text-white" />
+                  )}
                 </div>
               </button>
 
@@ -305,18 +322,22 @@ export default function MainLayout() {
               <button
                 type="button"
                 onClick={() => setProfileMenuOpen((prev) => !prev)}
-                className="h-[132px] w-[132px] rounded-full bg-white flex items-center justify-center shadow-sm hover:scale-[1.03] transition cursor-pointer overflow-hidden border-4 border-white/50 focus:outline-none"
+                className="h-[132px] w-[132px] rounded-full bg-white/20 flex items-center justify-center shadow-sm hover:scale-[1.03] transition cursor-pointer overflow-hidden border-4 border-white/50 focus:outline-none"
                 aria-label="Buka menu profil admin"
                 aria-expanded={profileMenuOpen}
               >
-                <img
-                  src={resolveAvatarUrl(user?.avatar || user?.photo) || bebekAvatar}
-                  alt="Profil Admin"
-                  className="h-full w-full object-cover"
-                  onError={(e) => {
-                    e.currentTarget.src = bebekAvatar;
-                  }}
-                />
+                {avatarUrl ? (
+                  <img
+                    src={avatarUrl}
+                    alt="Profil Admin"
+                    className="h-full w-full object-cover"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <EmptyAvatar className="h-16 w-16 text-white" />
+                )}
               </button>
 
               {profileMenuOpen && (

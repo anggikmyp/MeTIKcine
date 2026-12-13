@@ -19,10 +19,7 @@ export const AuthProvider = ({ children }) => {
 
   const [loading, setLoading] = useState(true);
 
-  // ======================================================
   // CEK TOKEN LOGIN SAAT APLIKASI DIBUKA
-  // ======================================================
-
   useEffect(() => {
     const checkAuth = async () => {
       const token = localStorage.getItem('token');
@@ -51,10 +48,7 @@ export const AuthProvider = ({ children }) => {
     checkAuth();
   }, []);
 
-  // ======================================================
   // LOGIN EMAIL / NIM
-  // ======================================================
-
   const login = async (credentials) => {
     const res = await authService.login(credentials);
 
@@ -78,18 +72,12 @@ export const AuthProvider = ({ children }) => {
     return userData;
   };
 
-  // ======================================================
   // LOGIN GOOGLE
-  // ======================================================
-
   const googleLogin = async (credential) => {
     const res = await authService.googleLogin(credential);
 
     const token = res?.token || res?.data?.token;
-
-    const userData =
-      res?.user ||
-      res?.data?.user;
+    const userData = res?.user || res?.data?.user;
 
     if (!token || !userData) {
       throw new Error('Respons login Google tidak lengkap.');
@@ -103,18 +91,31 @@ export const AuthProvider = ({ children }) => {
     return userData;
   };
 
-  // ======================================================
-  // REGISTRASI
-  // ======================================================
-
+  // REGISTRASI MANUAL
   const register = async (userData) => {
     return await authService.register(userData);
   };
 
-  // ======================================================
-  // LOGOUT
-  // ======================================================
+  // REGISTRASI GOOGLE
+  const googleRegister = async (credential, data) => {
+    const res = await authService.googleRegister(credential, data);
 
+    const token = res?.token;
+    const userData = res?.user;
+
+    if (!token || !userData) {
+      throw new Error('Respons registrasi Google tidak lengkap.');
+    }
+
+    localStorage.setItem('token', token);
+    localStorage.setItem('user', JSON.stringify(userData));
+
+    setUser(userData);
+
+    return userData;
+  };
+
+  // LOGOUT
   const logout = () => {
     authService.logout();
     setUser(null);
@@ -127,6 +128,7 @@ export const AuthProvider = ({ children }) => {
         loading,
         login,
         googleLogin,
+        googleRegister,
         register,
         logout,
         setUser,

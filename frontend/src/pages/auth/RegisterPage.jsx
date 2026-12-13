@@ -1,8 +1,69 @@
+
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { GoogleLogin } from '@react-oauth/google';
 import authService from '../../services/authService';
-import logoMetikcine from '../../assets/LOGOMETIKCINE.png';
+import { useAuth } from '../../context/AuthContext';
 import maskotAdmin from '../../assets/Maskot.png';
+
+function MascotPanel() {
+  return (
+    <div
+      className="relative w-full lg:w-[34%] min-h-[380px] lg:min-h-screen flex flex-col items-center justify-center py-12 px-6 text-white select-none overflow-hidden shrink-0"
+      style={{
+        background:
+          'linear-gradient(180deg, #1E5CD9 0%, #4C8CD4 52%, #7CC9A8 100%)',
+      }}
+    >
+      <div className="relative flex flex-col items-center justify-center w-full max-w-[453px]">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute w-[28rem] h-[28rem] sm:w-[34rem] sm:h-[34rem] rounded-full blur-2xl opacity-95"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(255, 253, 224, 0.96) 0%, rgba(254, 240, 138, 0.52) 40%, rgba(255, 255, 255, 0.16) 64%, rgba(255, 255, 255, 0) 80%)',
+          }}
+        />
+
+        <svg
+          viewBox="0 0 420 175"
+          className="relative z-20 w-[330px] sm:w-[400px] h-auto -mb-32 overflow-visible drop-shadow-[0_3px_10px_rgba(15,23,42,0.22)]"
+          aria-label="Hi! User"
+        >
+          <defs>
+            <path
+              id="hiUserArc"
+              d="M 28,155 A 192,135 0 0,1 392,155"
+              fill="none"
+            />
+          </defs>
+
+          <text
+            fill="#FFFFFF"
+            fontFamily="'Inter', sans-serif"
+            fontSize="48"
+            fontWeight="700"
+            letterSpacing="0"
+          >
+            <textPath
+              href="#hiUserArc"
+              startOffset="41%"
+              textAnchor="middle"
+            >
+              Hi! User
+            </textPath>
+          </text>
+        </svg>
+
+        <img
+          src={maskotAdmin}
+          alt="Maskot MeTIKcine"
+          className="relative z-10 w-[26rem] h-[26rem] sm:w-[453px] sm:h-[453px] max-w-full object-contain drop-shadow-[0_0_26px_rgba(255,251,200,0.85)]"
+        />
+      </div>
+    </div>
+  );
+}
 
 export default function RegisterPage() {
   const [role, setRole] = useState('mahasiswa');
@@ -21,22 +82,136 @@ export default function RegisterPage() {
   const [adminPhone, setAdminPhone] = useState('');
   const [gender, setGender] = useState('Male');
 
+  // State Umum
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // State Registrasi Google
+  const [googleCredential, setGoogleCredential] = useState('');
+  const [googleProfile, setGoogleProfile] = useState(null);
+
+  const { googleRegister } = useAuth();
   const navigate = useNavigate();
+
+  const getGoogleProfile = (credential) => {
+    try {
+      const payload = credential.split('.')[1]
+        .replace(/-/g, '+')
+        .replace(/_/g, '/');
+
+      const decoded = decodeURIComponent(
+        Array.from(atob(payload), (char) =>
+          '%' + char.charCodeAt(0).toString(16).padStart(2, '0')
+        ).join('')
+      );
+
+      return JSON.parse(decoded);
+    } catch {
+      return null;
+    }
+  };
+
+  const handleGoogleRegisterSuccess = (response) => {
+    const credential = response?.credential;
+
+    if (!credential) {
+      setError('Gagal mendapatkan data akun Google.');
+      return;
+    }
+
+    const profile = getGoogleProfile(credential);
+
+    if (!profile?.email) {
+      setError('Gagal membaca informasi akun Google.');
+      return;
+    }
+
+    if (!profile.email.toLowerCase().endsWith('@stu.pnj.ac.id')) {
+      setError('Gunakan email kampus dengan domain @stu.pnj.ac.id.');
+      return;
+    }
+
+    setGoogleCredential(credential);
+    setGoogleProfile({
+      name: profile.name || '',
+      email: profile.email,
+    });
+
+    setName(profile.name || '');
+    setEmail(profile.email);
+    setError('');
+  };
+
+  const handleGoogleRegisterSubmit = async (e) => {
+    e.preventDefault();
+
+    if (!googleCredential || !googleProfile) {
+      setError('Silakan pilih akun Google terlebih dahulu.');
+      return;
+    }
+
+    if (!nim.trim()) {
+      setError('NIM wajib diisi.');
+      return;
+    }
+
+    if (!/^\d{8,12}$/.test(nim.trim())) {
+      setError('NIM harus terdiri dari 8 sampai 12 angka.');
+      return;
+    }
+
+    if (!phone.trim()) {
+      setError('Nomor HP wajib diisi.');
+      return;
+    }
+
+    setError('');
+    setLoading(true);
+
+    try {
+      await googleRegister(googleCredential, {
+        nim: nim.trim(),
+        phone: phone.trim(),
+      });
+
+      navigate('/dashboard');
+    } catch (err) {
+      setError(
+        err.response?.data?.error?.message ||
+          err.response?.data?.message ||
+          err.message ||
+          'Registrasi Google gagal. Silakan coba kembali.'
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCancelGoogleRegister = () => {
+    setGoogleCredential('');
+    setGoogleProfile(null);
+    setError('');
+    setNim('');
+    setPhone('');
+    setName('');
+    setEmail('');
+  };
 
   const handleSwitchRole = (targetRole) => {
     setRole(targetRole);
     setError('');
     setShowPassword(false);
+    setGoogleCredential('');
+    setGoogleProfile(null);
   };
 
+  // Registrasi Mahasiswa Manual
   const handleMahasiswaSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
+
     try {
       await authService.register({
         name,
@@ -45,6 +220,7 @@ export default function RegisterPage() {
         email,
         password,
       });
+
       navigate('/login');
     } catch (err) {
       setError(
@@ -57,12 +233,16 @@ export default function RegisterPage() {
     }
   };
 
+  // Registrasi Admin
   const handleAdminSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
+
     try {
-      const autoNim = String(Math.floor(1000000000 + Math.random() * 9000000000));
+      const autoNim = String(
+        Math.floor(1000000000 + Math.random() * 9000000000)
+      );
 
       await authService.register({
         name: adminUsername,
@@ -73,6 +253,7 @@ export default function RegisterPage() {
         gender,
         role: 'admin',
       });
+
       navigate('/login');
     } catch (err) {
       setError(
@@ -98,6 +279,7 @@ export default function RegisterPage() {
       >
         Daftar sebagai Mahasiswa
       </button>
+
       <button
         type="button"
         onClick={() => handleSwitchRole('admin')}
@@ -112,76 +294,25 @@ export default function RegisterPage() {
     </div>
   );
 
+  // =========================================================
+  // TAMPILAN REGISTRASI ADMIN
+  // =========================================================
+
   if (role === 'admin') {
     return (
       <div
         style={{ fontFamily: "'Inter', sans-serif" }}
         className="min-h-screen w-full bg-white flex flex-col lg:flex-row"
       >
-        {/* Panel Kiri: Gradasi Biru ke Hijau Toska + Hi! User Melingkar + Cahaya Ilahi + Maskot */}
-        <div
-          className="relative w-full lg:w-[34%] min-h-[380px] lg:min-h-screen flex flex-col items-center justify-center py-12 px-6 text-white select-none overflow-hidden"
-          style={{
-            background:
-              'linear-gradient(180deg, #1E5CD9 0%, #4C8CD4 52%, #7CC9A8 100%)',
-          }}
-        >
-          <div className="relative flex flex-col items-center justify-center w-full max-w-[453px]">
-            {/* Cahaya ilahi lembut di belakang maskot */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute w-[28rem] h-[28rem] sm:w-[34rem] sm:h-[34rem] rounded-full blur-2xl opacity-95"
-              style={{
-                background:
-                  'radial-gradient(circle, rgba(255, 253, 224, 0.96) 0%, rgba(254, 240, 138, 0.52) 40%, rgba(255, 255, 255, 0.16) 64%, rgba(255, 255, 255, 0) 80%)',
-              }}
-            />
+        <MascotPanel />
 
-            {/* Teks "Hi! User" melingkar dengan "Hi!" turun sampai batas telinga bawah */}
-            <svg
-              viewBox="0 0 420 175"
-              className="relative z-20 w-[330px] sm:w-[400px] h-auto -mb-32 overflow-visible drop-shadow-[0_3px_10px_rgba(15,23,42,0.22)]"
-              aria-label="Hi! User"
-            >
-              <defs>
-                <path
-                  id="hiUserArc"
-                  d="M 28,155 A 192,135 0 0,1 392,155"
-                  fill="none"
-                />
-              </defs>
-              <text
-                fill="#FFFFFF"
-                fontFamily="'Inter', sans-serif"
-                fontSize="48"
-                fontWeight="700"
-                letterSpacing="0"
-              >
-                <textPath
-                  href="#hiUserArc"
-                  startOffset="41%"
-                  textAnchor="middle"
-                >
-                  Hi! User
-                </textPath>
-              </text>
-            </svg>
-
-            <img
-              src={maskotAdmin}
-              alt="Maskot MeTIKcine"
-              className="relative z-10 w-[26rem] h-[26rem] sm:w-[453px] sm:h-[453px] max-w-full object-contain drop-shadow-[0_0_26px_rgba(255,251,200,0.85)]"
-            />
-          </div>
-        </div>
-
-        {/* Panel Kanan: Form Registrasi Admin */}
         <div className="flex-1 flex flex-col justify-center px-6 sm:px-14 lg:px-20 py-10">
           <div className="w-full max-w-[660px] mx-auto">
             <div className="flex flex-wrap items-center justify-between gap-4 mb-8">
               <h2 className="text-3xl sm:text-4xl font-bold text-gray-900">
                 Registrasi
               </h2>
+
               <RoleSwitchBar />
             </div>
 
@@ -199,6 +330,7 @@ export default function RegisterPage() {
                 >
                   Username
                 </label>
+
                 <input
                   id="adminUsername"
                   type="text"
@@ -217,6 +349,7 @@ export default function RegisterPage() {
                 >
                   Email
                 </label>
+
                 <input
                   id="adminEmail"
                   type="email"
@@ -236,6 +369,7 @@ export default function RegisterPage() {
                   >
                     Password
                   </label>
+
                   <div className="relative">
                     <input
                       id="adminPassword"
@@ -247,11 +381,14 @@ export default function RegisterPage() {
                       placeholder="Minimal 8 karakter"
                       className="w-full h-[46px] rounded-xl bg-[#DCDCDC] pl-4 pr-11 text-[15px] text-gray-800 placeholder-gray-500 focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/30 transition"
                     />
+
                     <button
                       type="button"
                       onClick={() => setShowPassword((prev) => !prev)}
                       aria-label={
-                        showPassword ? 'Sembunyikan password' : 'Lihat password'
+                        showPassword
+                          ? 'Sembunyikan password'
+                          : 'Lihat password'
                       }
                       className="absolute right-3.5 top-1/2 -translate-y-1/2 text-gray-700 hover:text-gray-900 focus:outline-none cursor-pointer"
                     >
@@ -302,6 +439,7 @@ export default function RegisterPage() {
                   >
                     No Telp
                   </label>
+
                   <input
                     id="adminPhone"
                     type="tel"
@@ -318,6 +456,7 @@ export default function RegisterPage() {
                 <span className="block text-[16px] font-bold text-gray-900 mb-3">
                   Gender
                 </span>
+
                 <div className="flex items-center gap-10">
                   {['Male', 'Female'].map((item) => (
                     <label
@@ -330,6 +469,7 @@ export default function RegisterPage() {
                         onChange={() => setGender(item)}
                         className="sr-only"
                       />
+
                       <span
                         className={`w-7 h-7 rounded-md shadow-sm flex items-center justify-center transition ${
                           gender === item
@@ -346,12 +486,13 @@ export default function RegisterPage() {
                           >
                             <path
                               fillRule="evenodd"
-                              d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
+                              d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 00-1.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
                               clipRule="evenodd"
                             />
                           </svg>
                         )}
                       </span>
+
                       <span className="text-[15px] font-medium text-gray-900">
                         {item}
                       </span>
@@ -386,199 +527,327 @@ export default function RegisterPage() {
     );
   }
 
+  // =========================================================
   // TAMPILAN REGISTRASI MAHASISWA
+  // =========================================================
+
   return (
     <div
       style={{ fontFamily: "'Inter', sans-serif" }}
-      className="relative min-h-screen w-full bg-white flex items-center justify-center overflow-hidden px-4 py-10"
+      className="min-h-screen w-full bg-white flex flex-col lg:flex-row"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -z-0 h-[480px] w-[480px] rounded-full opacity-65 blur-3xl"
-        style={{
-          background:
-            'radial-gradient(circle at 38% 38%, rgba(59, 130, 246, 0.34), rgba(74, 222, 128, 0.28) 58%, rgba(255, 255, 255, 0) 80%)',
-        }}
-      />
+      <MascotPanel />
 
-      <div className="relative z-10 w-full max-w-[540px] flex flex-col items-center">
-        <div className="flex flex-col items-center mb-5 select-none">
-          <img
-            src={logoMetikcine}
-            alt="MeTIKcine"
-            className="h-24 sm:h-28 w-auto object-contain"
-          />
-        </div>
+      <div className="flex-1 flex flex-col justify-center px-6 sm:px-10 lg:px-14 xl:px-16 py-10">
+        <div className="w-full max-w-[760px] mx-auto">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-7">
+            <h2 className="text-3xl sm:text-4xl font-bold text-gray-900">
+              Registrasi
+            </h2>
 
-        <div className="mb-6">
-          <RoleSwitchBar />
-        </div>
-
-        {error && (
-          <div className="w-full mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600 text-center">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleMahasiswaSubmit} className="w-full space-y-4">
-          <div>
-            <label
-              htmlFor="name"
-              className="block text-[16px] font-semibold text-gray-900 mb-1.5"
-            >
-              Nama Lengkap
-            </label>
-            <input
-              id="name"
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Masukan Nama Lengkap Anda"
-              className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
-            />
+            <RoleSwitchBar />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {error && (
+            <div className="w-full mb-5 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-600">
+              {error}
+            </div>
+          )}
+
+          {/* REGISTRASI GOOGLE */}
+          <div className="w-full flex flex-col items-center mb-5">
+            {!googleProfile ? (
+              <>
+                <p className="text-sm text-gray-600 mb-3 text-center">
+                  Daftar lebih cepat menggunakan akun Google kampus
+                </p>
+
+                <GoogleLogin
+                  onSuccess={handleGoogleRegisterSuccess}
+                  onError={() =>
+                    setError('Gagal menghubungkan akun Google.')
+                  }
+                  theme="outline"
+                  size="large"
+                  text="continue_with"
+                  shape="rectangular"
+                  width="330"
+                />
+
+                <p className="text-xs text-gray-500 mt-2">
+                  Gunakan email kampus @stu.pnj.ac.id
+                </p>
+              </>
+            ) : (
+              <form
+                onSubmit={handleGoogleRegisterSubmit}
+                className="w-full space-y-4 rounded-2xl border border-blue-200 bg-blue-50/60 p-5"
+              >
+                <div className="text-center mb-3">
+                  <h3 className="font-bold text-gray-900">
+                    Lengkapi Registrasi Google
+                  </h3>
+                  <p className="text-xs text-gray-500 mt-1">
+                    Nama dan email diambil dari akun Google.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-900 mb-1.5">
+                    Nama Lengkap
+                  </label>
+
+                  <input
+                    type="text"
+                    value={googleProfile.name}
+                    readOnly
+                    className="w-full h-[48px] rounded-xl bg-gray-100 px-4 text-sm text-gray-700 border border-gray-200"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-900 mb-1.5">
+                    Email Kampus
+                  </label>
+
+                  <input
+                    type="email"
+                    value={googleProfile.email}
+                    readOnly
+                    className="w-full h-[48px] rounded-xl bg-gray-100 px-4 text-sm text-gray-700 border border-gray-200"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-900 mb-1.5">
+                    NIM
+                  </label>
+
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    required
+                    minLength={8}
+                    maxLength={12}
+                    value={nim}
+                    onChange={(e) => setNim(e.target.value)}
+                    placeholder="Contoh: 2507431082"
+                    className="w-full h-[48px] rounded-xl bg-white px-4 text-sm text-gray-800 border border-gray-200 focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-sm font-semibold text-gray-900 mb-1.5">
+                    No. WhatsApp / HP
+                  </label>
+
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="Contoh: 081234567890"
+                    className="w-full h-[48px] rounded-xl bg-white px-4 text-sm text-gray-800 border border-gray-200 focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full h-[48px] rounded-xl bg-[#1D63DC] hover:bg-[#1752B8] text-white font-bold transition disabled:opacity-60 cursor-pointer"
+                >
+                  {loading ? 'MEMPROSES...' : 'DAFTAR DENGAN GOOGLE'}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleCancelGoogleRegister}
+                  disabled={loading}
+                  className="w-full text-sm text-gray-600 hover:text-gray-900 font-semibold py-2"
+                >
+                  Pilih akun Google lain
+                </button>
+              </form>
+            )}
+          </div>
+
+          <div className="w-full flex items-center gap-3 my-5">
+            <div className="flex-1 h-px bg-gray-200" />
+            <span className="text-xs text-gray-400 text-center">
+              ATAU DAFTAR DENGAN EMAIL
+            </span>
+            <div className="flex-1 h-px bg-gray-200" />
+          </div>
+
+          {/* REGISTRASI MANUAL MAHASISWA */}
+          <form onSubmit={handleMahasiswaSubmit} className="w-full space-y-4">
             <div>
               <label
-                htmlFor="nim"
+                htmlFor="name"
                 className="block text-[16px] font-semibold text-gray-900 mb-1.5"
               >
-                NIM
+                Nama Lengkap
               </label>
+
               <input
-                id="nim"
+                id="name"
                 type="text"
-                inputMode="numeric"
                 required
-                value={nim}
-                onChange={(e) => setNim(e.target.value)}
-                placeholder="Contoh: 2507431082"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Masukan Nama Lengkap Anda"
+                className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="nim"
+                  className="block text-[16px] font-semibold text-gray-900 mb-1.5"
+                >
+                  NIM
+                </label>
+
+                <input
+                  id="nim"
+                  type="text"
+                  inputMode="numeric"
+                  required
+                  value={nim}
+                  onChange={(e) => setNim(e.target.value)}
+                  placeholder="Contoh: 2507431082"
+                  className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="phone"
+                  className="block text-[16px] font-semibold text-gray-900 mb-1.5"
+                >
+                  No. WhatsApp / HP
+                </label>
+
+                <input
+                  id="phone"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="Contoh: 081234567890"
+                  className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="email"
+                className="block text-[16px] font-semibold text-gray-900 mb-1.5"
+              >
+                Email Kampus
+              </label>
+
+              <input
+                id="email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Contoh: nama@stu.pnj.ac.id"
                 className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
               />
             </div>
 
             <div>
               <label
-                htmlFor="phone"
+                htmlFor="password"
                 className="block text-[16px] font-semibold text-gray-900 mb-1.5"
               >
-                No. WhatsApp / HP
+                Password (minimal 8 karakter)
               </label>
-              <input
-                id="phone"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="Contoh: 081234567890"
-                className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
-              />
+
+              <div className="relative">
+                <input
+                  id="password"
+                  type={showPassword ? 'text' : 'password'}
+                  minLength={8}
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimal 8 karakter"
+                  className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 pl-5 pr-12 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? 'Sembunyikan password' : 'Lihat password'
+                  }
+                  className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-800 focus:outline-none cursor-pointer"
+                >
+                  {showPassword ? (
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      className="h-5 w-5"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={1.8}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
+                      />
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
+                      />
+                    </svg>
+                  ) : (
+                    <svg
+                      xmlns="http://www.w3.org/2000/svg"
+                      className="h-5 w-5"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={1.8}
+                    >
+                      <path
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"
+                      />
+                    </svg>
+                  )}
+                </button>
+              </div>
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="email"
-              className="block text-[16px] font-semibold text-gray-900 mb-1.5"
-            >
-              Email Kampus
-            </label>
-            <input
-              id="email"
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="Contoh: nama@mhsw.pnj.ac.id"
-              className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 px-5 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="password"
-              className="block text-[16px] font-semibold text-gray-900 mb-1.5"
-            >
-              Password (minimal 8 karakter)
-            </label>
-            <div className="relative">
-              <input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                minLength={8}
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimal 8 karakter"
-                className="w-full h-[50px] rounded-xl bg-[#EAEAEA]/90 pl-5 pr-12 text-[15px] text-gray-800 placeholder-gray-500 shadow-[0_4px_12px_rgba(15,23,42,0.08)] border border-transparent focus:bg-white focus:border-[#1D63DC] focus:outline-none focus:ring-2 focus:ring-[#1D63DC]/20 transition"
-              />
+            <div className="pt-3 flex flex-col items-center">
               <button
-                type="button"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                className="absolute right-4 top-1/2 -translate-y-1/2 text-gray-600 hover:text-gray-800 focus:outline-none cursor-pointer"
+                type="submit"
+                disabled={loading}
+                className="w-full max-w-[330px] h-[50px] rounded-xl bg-[#1D63DC] hover:bg-[#1752B8] active:scale-[0.99] text-white text-[18px] font-bold tracking-wide shadow-[0_6px_18px_rgba(29,99,220,0.28)] transition disabled:opacity-60 cursor-pointer"
               >
-                {showPassword ? (
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-5 w-5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={1.8}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                    />
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                    />
-                  </svg>
-                ) : (
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    className="h-5 w-5"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={1.8}
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l3.59 3.59m0 0A9.953 9.953 0 0112 5c4.478 0 8.268 2.943 9.543 7a10.025 10.025 0 01-4.132 5.411m0 0L21 21"
-                    />
-                  </svg>
-                )}
+                {loading ? 'MEMPROSES...' : 'REGISTER'}
               </button>
+
+              <p className="mt-3.5 text-[13px] font-normal text-gray-500">
+                Sudah Memiliki Akun?{' '}
+                <Link
+                  to="/login"
+                  className="font-semibold text-gray-900 hover:underline"
+                >
+                  Login
+                </Link>
+              </p>
             </div>
-          </div>
-
-          <div className="pt-3 flex flex-col items-center">
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full max-w-[330px] h-[50px] rounded-xl bg-[#1D63DC] hover:bg-[#1752B8] active:scale-[0.99] text-white text-[18px] font-bold tracking-wide shadow-[0_6px_18px_rgba(29,99,220,0.28)] transition disabled:opacity-60 cursor-pointer"
-            >
-              {loading ? 'MEMPROSES...' : 'REGISTER'}
-            </button>
-
-            <p className="mt-3.5 text-[13px] font-normal text-gray-500">
-              Sudah Memiliki Akun?{' '}
-              <Link
-                to="/login"
-                className="font-semibold text-gray-900 hover:underline"
-              >
-                Login
-              </Link>
-            </p>
-          </div>
-        </form>
+          </form>
+        </div>
       </div>
     </div>
   );

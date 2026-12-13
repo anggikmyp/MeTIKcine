@@ -45,9 +45,30 @@ const authService = {
     return body;
   },
 
-  // REGISTRASI
+  // REGISTRASI MANUAL
   register: (data) =>
     api.post('/auth/register', data).then((res) => res.data),
+
+  // REGISTRASI GOOGLE
+  googleRegister: async (credential, data) => {
+    const res = await api.post('/auth/google-register', {
+      credential,
+      nim: data.nim,
+      phone: data.phone,
+    });
+
+    const body = res.data?.data || res.data;
+
+    if (body?.token) {
+      localStorage.setItem('token', body.token);
+    }
+
+    if (body?.user) {
+      localStorage.setItem('user', JSON.stringify(body.user));
+    }
+
+    return body;
+  },
 
   // AMBIL DATA USER LOGIN
   getMe: () =>

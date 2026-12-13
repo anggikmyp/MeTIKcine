@@ -10,10 +10,11 @@ const {
   idParam,
   str,
 } = require('../../lib/api');
+
 const {
   uploadImage,
-  imageUrl,
-  removeFile,
+  uploadToStorage,
+  removeStorageFile,
 } = require('../../lib/upload');
 
 // requireRole('admin') sudah menjalankan requireLogin.
@@ -32,6 +33,7 @@ function validateMedicine(body) {
   const errors = [];
 
   if (!name) errors.push('Nama obat wajib diisi.');
+
   if (name.length > 100) {
     errors.push('Nama obat maksimal 100 karakter.');
   }
@@ -63,6 +65,7 @@ function validateMedicine(body) {
 // ========================================
 // DASHBOARD ADMIN
 // ========================================
+
 router.get(
   '/dashboard',
   wrap(async (req, res) => {
@@ -78,7 +81,8 @@ router.get(
 
         (SELECT COUNT(*)
          FROM db_mtc_transaction
-         WHERE status = 'selesai') AS selesai,
+         WHERE (type = 'pinjam' AND status = 'dikembalikan')
+            OR (type = 'ambil' AND status = 'diserahkan')) AS selesai,
 
         (SELECT COUNT(*)
          FROM db_mtc_transaction
@@ -140,6 +144,7 @@ router.get(
 // ========================================
 // DAFTAR MAHASISWA
 // ========================================
+
 router.get(
   '/users',
   wrap(async (req, res) => {
@@ -176,7 +181,6 @@ router.get(
 // ========================================
 
 // GET /api/v1/admin/medicines
-// Hanya menampilkan obat yang masih aktif.
 router.get(
   '/medicines',
   wrap(async (req, res) => {
@@ -203,7 +207,6 @@ router.get(
 );
 
 // GET /api/v1/admin/medicines/deleted
-// Daftar obat yang sudah dihapus.
 router.get(
   '/medicines/deleted',
   wrap(async (req, res) => {
@@ -229,15 +232,27 @@ router.get(
   })
 );
 
+// ========================================
+// TAMBAH OBAT
 // POST /api/v1/admin/medicines
+// ========================================
+
 router.post(
   '/medicines',
   uploadImage,
   wrap(async (req, res) => {
     const medicine = validateMedicine(req.body);
-    const uploadedImage = req.file ? imageUrl(req.file) : null;
+
+    let uploadedImage = null;
 
     try {
+      if (req.file) {
+        uploadedImage = await uploadToStorage(
+          req.file,
+          'medicines'
+        );
+      }
+
       const [result] = await db.query(
         `INSERT INTO db_mtc_medicine
           (
@@ -257,7 +272,7 @@ router.post(
           medicine.type,
           medicine.description,
           medicine.usage_info,
-          uploadedImage,
+          uploadedImage?.url || null,
           medicine.stock,
         ]
       );
@@ -271,13 +286,20 @@ router.post(
 
       res.status(201).json({ data: created });
     } catch (error) {
-      if (uploadedImage) removeFile(uploadedImage);
+      if (uploadedImage?.path) {
+        await removeStorageFile(uploadedImage.path);
+      }
+
       throw error;
     }
   })
 );
 
+// ========================================
+// EDIT OBAT
 // PUT /api/v1/admin/medicines/:id
+// ========================================
+
 router.put(
   '/medicines/:id',
   uploadImage,
@@ -302,11 +324,20 @@ router.put(
       );
     }
 
-    const newImage = req.file
-      ? imageUrl(req.file)
-      : existing.image_url;
+    let uploadedImage = null;
+    let databaseUpdated = false;
 
     try {
+      if (req.file) {
+        uploadedImage = await uploadToStorage(
+          req.file,
+          'medicines'
+        );
+      }
+
+      const newImage =
+        uploadedImage?.url || existing.image_url;
+
       await db.query(
         `UPDATE db_mtc_medicine
          SET name = ?,
@@ -329,9 +360,7 @@ router.put(
         ]
       );
 
-      if (req.file && existing.image_url) {
-        removeFile(existing.image_url);
-      }
+      databaseUpdated = true;
 
       const [[updated]] = await db.query(
         `SELECT *
@@ -340,9 +369,16 @@ router.put(
         [id]
       );
 
+      if (uploadedImage && existing.image_url) {
+        await removeStorageFile(existing.image_url);
+      }
+
       res.json({ data: updated });
     } catch (error) {
-      if (req.file) removeFile(newImage);
+      if (!databaseUpdated && uploadedImage?.path) {
+        await removeStorageFile(uploadedImage.path);
+      }
+
       throw error;
     }
   })
@@ -352,7 +388,6 @@ router.put(
 // SOFT DELETE OBAT
 // ========================================
 
-// DELETE /api/v1/admin/medicines/:id
 router.delete(
   '/medicines/:id',
   wrap(async (req, res) => {
@@ -395,7 +430,6 @@ router.delete(
 // RESTORE / PULIHKAN OBAT
 // ========================================
 
-// POST /api/v1/admin/medicines/:id/restore
 router.post(
   '/medicines/:id/restore',
   wrap(async (req, res) => {

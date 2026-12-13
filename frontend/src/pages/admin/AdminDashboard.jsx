@@ -72,10 +72,12 @@ export default function AdminDashboard() {
   // BADGE STATUS
   // ========================================
   const renderStatusBadge = (status) => {
-    const normalized = String(status).toLowerCase();
+    const normalized = String(status).toLowerCase().trim();
 
+    // SELESAI
     if (
-      ['selesai', 'approved', 'disetujui'].includes(normalized)
+      normalized === 'dikembalikan' ||
+      normalized === 'selesai'
     ) {
       return (
         <span className="inline-flex items-center justify-center w-[130px] h-[32px] rounded-md bg-[#98F591] text-[#15803D] text-[13px] font-bold">
@@ -84,24 +86,52 @@ export default function AdminDashboard() {
       );
     }
 
+    // DISETUJUI
     if (
-      ['batal', 'rejected', 'ditolak'].includes(normalized)
+      normalized === 'disetujui' ||
+      normalized === 'approved'
     ) {
       return (
-        <span className="inline-flex items-center justify-center w-[130px] h-[32px] rounded-md bg-[#FCA5A5] text-[#DC2626] text-[13px] font-bold">
-          Batal
+        <span className="inline-flex items-center justify-center w-[130px] h-[32px] rounded-md bg-[#BFDBFE] text-[#1D4ED8] text-[13px] font-bold">
+          Disetujui
         </span>
       );
     }
 
+    // DISERAHKAN
     if (normalized === 'diserahkan') {
       return (
-        <span className="inline-flex items-center justify-center w-[130px] h-[32px] rounded-md bg-[#98F591] text-[#15803D] text-[13px] font-bold">
+        <span className="inline-flex items-center justify-center w-[130px] h-[32px] rounded-md bg-[#FDE09B] text-[#D97706] text-[13px] font-bold">
           Diserahkan
         </span>
       );
     }
 
+    // DITOLAK
+    if (
+      normalized === 'ditolak' ||
+      normalized === 'rejected'
+    ) {
+      return (
+        <span className="inline-flex items-center justify-center w-[130px] h-[32px] rounded-md bg-[#FCA5A5] text-[#DC2626] text-[13px] font-bold">
+          Ditolak
+        </span>
+      );
+    }
+
+    // DIBATALKAN
+    if (
+      normalized === 'dibatalkan' ||
+      normalized === 'batal'
+    ) {
+      return (
+        <span className="inline-flex items-center justify-center w-[130px] h-[32px] rounded-md bg-gray-200 text-gray-700 text-[13px] font-bold">
+          Dibatalkan
+        </span>
+      );
+    }
+
+    // MENUNGGU
     return (
       <span className="inline-flex items-center justify-center w-[130px] h-[32px] rounded-md bg-[#FDE09B] text-[#D97706] text-[13px] font-bold">
         Menunggu

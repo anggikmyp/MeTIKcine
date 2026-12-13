@@ -12,30 +12,31 @@ const helmet = require('helmet');
 // ============================================================
 
 if (!process.env.JWT_SECRET) {
-  console.error('JWT_SECRET belum diisi di file .env');
+  console.error('JWT_SECRET belum diisi.');
   process.exit(1);
 }
 
 if (!process.env.DATABASE_URL) {
-  console.error('DATABASE_URL belum diisi di file .env');
+  console.error('DATABASE_URL belum diisi.');
   process.exit(1);
 }
 
 // ============================================================
-// PERSIAPAN FOLDER UPLOAD
+// PERSIAPAN FOLDER UPLOAD LOKAL
 // ============================================================
 
 const publicUploadsDir = path.join(__dirname, 'public', 'uploads');
 const rootUploadsDir = path.join(__dirname, 'uploads');
 
-// Folder upload lokal hanya dibuat saat menjalankan backend di komputer.
+// Folder lokal hanya digunakan saat development.
+// Upload baru menggunakan Supabase Storage.
 if (!process.env.VERCEL) {
   fs.mkdirSync(path.join(publicUploadsDir, 'avatars'), {
-    recursive: true
+    recursive: true,
   });
 
   fs.mkdirSync(path.join(rootUploadsDir, 'avatars'), {
-    recursive: true
+    recursive: true,
   });
 }
 
@@ -50,8 +51,8 @@ app.disable('x-powered-by');
 app.use(
   helmet({
     crossOriginResourcePolicy: {
-      policy: 'cross-origin'
-    }
+      policy: 'cross-origin',
+    },
   })
 );
 
@@ -67,7 +68,7 @@ const origins = (process.env.CORS_ORIGIN || '')
 app.use(
   cors({
     origin: origins.length ? origins : true,
-    credentials: true
+    credentials: true,
   })
 );
 
@@ -80,19 +81,24 @@ app.use(express.json({ limit: '10mb' }));
 app.use(
   express.urlencoded({
     extended: true,
-    limit: '10mb'
+    limit: '10mb',
   })
 );
 
 // ============================================================
 // STATIC FILE UPLOAD
+// Untuk file lokal lama saat development.
+// Upload baru menggunakan Supabase Storage.
 // ============================================================
 
-app.use('/uploads', express.static(publicUploadsDir));
-app.use('/uploads', express.static(rootUploadsDir));
+if (!process.env.VERCEL) {
+  app.use('/uploads', express.static(publicUploadsDir));
+  app.use('/uploads', express.static(rootUploadsDir));
+}
 
 // ============================================================
 // HEALTH CHECK
+// GET /api/v1/health
 // ============================================================
 
 app.get('/api/v1/health', (req, res) => {
@@ -100,13 +106,14 @@ app.get('/api/v1/health', (req, res) => {
     data: {
       status: 'ok',
       message: 'MeTIKcine API berjalan.',
-      database: 'PostgreSQL Supabase'
-    }
+      database: 'PostgreSQL Supabase',
+    },
   });
 });
 
 // ============================================================
 // MEMUAT ROUTE API
+// Menggunakan require statis agar mudah dideteksi Vercel.
 // ============================================================
 
 const apiDir = path.join(__dirname, 'routes', 'api');
@@ -116,32 +123,57 @@ if (!fs.existsSync(apiDir)) {
   process.exit(1);
 }
 
-const routeFiles = fs.readdirSync(apiDir)
-  .filter((file) => {
-    return file.endsWith('.js') && file !== 'admin.js';
-  })
-  .sort();
-
 console.log('\n================================');
 console.log('MEMUAT ROUTE API METIKCINE');
 console.log('================================');
 
-for (const file of routeFiles) {
+const routeModules = [
+  {
+    file: 'admin-transactions.js',
+    load: () => require('./routes/api/admin-transactions.js'),
+  },
+  {
+    file: 'auth.js',
+    load: () => require('./routes/api/auth.js'),
+  },
+  {
+    file: 'donations.js',
+    load: () => require('./routes/api/donations.js'),
+  },
+  {
+    file: 'mahasiswaRoutes.js',
+    load: () => require('./routes/api/mahasiswaRoutes.js'),
+  },
+  {
+    file: 'medicines.js',
+    load: () => require('./routes/api/medicines.js'),
+  },
+  {
+    file: 'notifications.js',
+    load: () => require('./routes/api/notifications.js'),
+  },
+  {
+    file: 'transactions.js',
+    load: () => require('./routes/api/transactions.js'),
+  },
+];
+
+// Memuat semua route API.
+for (const item of routeModules) {
   try {
-    const routePath = path.join(apiDir, file);
-    const route = require(routePath);
+    const route = item.load();
 
     if (typeof route !== 'function') {
       throw new Error(
-        `${file} tidak mengekspor Express Router yang valid.`
+        `${item.file} tidak mengekspor Express Router yang valid.`
       );
     }
 
     app.use('/api/v1', route);
 
-    console.log(`Berhasil memuat: ${file}`);
+    console.log(`Berhasil memuat: ${item.file}`);
   } catch (error) {
-    console.error(`Gagal memuat route: ${file}`);
+    console.error(`Gagal memuat route: ${item.file}`);
     console.error(error);
 
     process.exit(1);
@@ -153,23 +185,17 @@ for (const file of routeFiles) {
 // ============================================================
 
 try {
-  const adminPath = path.join(apiDir, 'admin.js');
+  const adminRoute = require('./routes/api/admin.js');
 
-  if (fs.existsSync(adminPath)) {
-    const adminRoute = require(adminPath);
-
-    if (typeof adminRoute !== 'function') {
-      throw new Error(
-        'admin.js tidak mengekspor Express Router yang valid.'
-      );
-    }
-
-    app.use('/api/v1/admin', adminRoute);
-
-    console.log('Berhasil memuat: admin.js');
-  } else {
-    console.log('admin.js tidak ditemukan, dilewati.');
+  if (typeof adminRoute !== 'function') {
+    throw new Error(
+      'admin.js tidak mengekspor Express Router yang valid.'
+    );
   }
+
+  app.use('/api/v1/admin', adminRoute);
+
+  console.log('Berhasil memuat: admin.js');
 } catch (error) {
   console.error('Gagal memuat route admin.js');
   console.error(error);
@@ -189,8 +215,8 @@ app.use((req, res) => {
   res.status(404).json({
     error: {
       code: 'NOT_FOUND',
-      message: 'Endpoint tidak ditemukan.'
-    }
+      message: 'Endpoint tidak ditemukan.',
+    },
   });
 });
 
@@ -199,7 +225,6 @@ app.use((req, res) => {
 // ============================================================
 
 app.use((err, req, res, next) => {
-  // Logging detail untuk debugging
   console.error('\n========== DETAIL SERVER ERROR ==========');
   console.error('TIME:', new Date().toISOString());
   console.error('METHOD:', req.method);
@@ -216,89 +241,100 @@ app.use((err, req, res, next) => {
   console.error('STACK:', err.stack);
   console.error('==========================================\n');
 
-  // JSON tidak valid
+  // JSON tidak valid.
   if (err.type === 'entity.parse.failed') {
     return res.status(400).json({
       error: {
         code: 'INVALID_JSON',
-        message: 'Format JSON tidak valid.'
-      }
+        message: 'Format JSON tidak valid.',
+      },
     });
   }
 
-  // Payload terlalu besar
+  // Payload terlalu besar.
   if (err.type === 'entity.too.large') {
     return res.status(413).json({
       error: {
         code: 'PAYLOAD_TOO_LARGE',
-        message: 'Data yang dikirim terlalu besar.'
-      }
+        message: 'Data yang dikirim terlalu besar.',
+      },
     });
   }
 
-  // Error upload Multer
+  // Error upload Multer.
   if (err.code === 'LIMIT_FILE_SIZE') {
     return res.status(400).json({
       error: {
         code: 'UPLOAD_ERROR',
-        message: 'Ukuran gambar terlalu besar.'
-      }
+        message: 'Ukuran gambar terlalu besar.',
+      },
     });
   }
 
-  // Error aplikasi dari helper fail()
+  // Error aplikasi dari helper fail().
   if (err.user) {
     return res.status(err.status || 400).json({
       error: {
         code: err.code || 'BAD_REQUEST',
         message: err.message,
         ...(err.details && {
-          details: err.details
-        })
-      }
+          details: err.details,
+        }),
+      },
     });
   }
 
-  // Error server lainnya
+  // Error server lainnya.
   return res.status(500).json({
     error: {
       code: 'SERVER_ERROR',
-      message: 'Terjadi kesalahan pada server.'
-    }
+      message: 'Terjadi kesalahan pada server.',
+    },
   });
 });
 
 // ============================================================
-// MENJALANKAN SERVER
+// MENJALANKAN SERVER LOKAL
+// Vercel akan menggunakan Express app yang diekspor.
 // ============================================================
 
 const PORT = process.env.PORT || 3000;
 
-const server = app.listen(PORT, () => {
-  console.log('================================');
-  console.log('       METIKCINE BACKEND');
-  console.log('================================');
-  console.log(`API      : http://localhost:${PORT}/api/v1`);
-  console.log(`Health   : http://localhost:${PORT}/api/v1/health`);
-  console.log('Database : Supabase PostgreSQL');
-  console.log('Status   : SERVER BERJALAN');
-  console.log('================================');
-});
+let server = null;
 
-// ============================================================
-// PENANGANAN SERVER
-// ============================================================
-
-process.on('unhandledRejection', (reason) => {
-  console.error('\nUNHANDLED REJECTION:', reason);
-});
-
-process.on('uncaughtException', (error) => {
-  console.error('\nUNCAUGHT EXCEPTION:', error);
-
-  server.close(() => {
-    process.exit(1);
+if (!process.env.VERCEL) {
+  server = app.listen(PORT, () => {
+    console.log('================================');
+    console.log('       METIKCINE BACKEND');
+    console.log('================================');
+    console.log(`API      : http://localhost:${PORT}/api/v1`);
+    console.log(`Health   : http://localhost:${PORT}/api/v1/health`);
+    console.log('Database : Supabase PostgreSQL');
+    console.log('Status   : SERVER BERJALAN');
+    console.log('================================');
   });
-});
+}
+
+// ============================================================
+// EXPORT EXPRESS APP
+// ============================================================
 
 module.exports = app;
+
+// ============================================================
+// PENANGANAN ERROR SERVER LOKAL
+// ============================================================
+
+if (server) {
+  process.on('unhandledRejection', (reason) => {
+    console.error('\nUNHANDLED REJECTION:', reason);
+  });
+
+  process.on('uncaughtException', (error) => {
+    console.error('\nUNCAUGHT EXCEPTION:', error);
+
+    server.close(() => {
+      process.exit(1);
+    });
+  });
+}
